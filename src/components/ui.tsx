@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { BLOCKS, DAYS, KNOWLEDGE, SLOTS, VEHICLES } from "@/lib/data";
 import { money, realHour, type Real } from "@/lib/engine";
 import { STATUS } from "@/lib/logic";
@@ -26,9 +26,11 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
   return <div><label htmlFor={id} className="mb-1 block font-bold">{label}</label>{children(id, error || hint ? id + "d" : undefined)}{error ? <Err id={id + "d"}>{error}</Err> : hint && <p id={id + "d"} className="mt-1 text-base text-mute">{hint}</p>}</div>;
 }
 export function Tabs({ tabs, now, base }: { tabs: [string, string, number?][]; now: string; base: string }) {
-  const { L } = useStore();
+  const { L } = useStore(), bar = useRef<HTMLElement>(null);
+  // On a phone, bring the open tab into view. Only the tab bar moves, never the page.
+  useEffect(() => { const el = bar.current, a = el?.querySelector<HTMLElement>("[aria-current]"); if (el && a) el.scrollLeft = a.offsetLeft - (el.clientWidth - a.offsetWidth) / 2; }, [now]);
   return (
-    <nav aria-label={L("Sections", "অংশ")} className="noscroll sticky top-14 z-30 -mx-4 overflow-x-auto border-b border-line bg-paper px-4">
+    <nav ref={bar} aria-label={L("Sections", "অংশ")} className="noscroll sticky top-14 z-30 -mx-4 overflow-x-auto border-b border-line bg-paper px-4">
       <div className="flex w-max gap-1">
         {tabs.map(([k, label, n]) => (
           <Link key={k} href={`${base}?tab=${k}`} scroll={false} aria-current={now === k ? "page" : undefined} className={`flex min-h-12 items-center gap-1.5 whitespace-nowrap border-b-4 px-3 font-bold ${now === k ? "border-asphalt text-asphalt" : "border-transparent text-mute hover:text-asphalt"}`}>

@@ -88,5 +88,6 @@ export const CYCLES: { at: string; s: [number, number, number, number]; weak: st
   { at: "11:33", s: [96, 91, 89, 91], weak: "21 messy real-life sentences broke the reader: \"no car\" got a car plan, a pending work permit and a shared account were not stopped, \"20-25 hours\" and \"off from my job\" were misread.", did: "Fixed each one in the rules and added 14 checks." },
   { at: "11:35", s: [96, 91, 89, 92], weak: "The 11:33 fixes did not fully hold with live AI: it invented an e-bike for a worker with no car, and planned Monday to Thursday for someone free only at the weekend.", did: "The rules now overrule the live AI on both points. Added 2 checks. One build in this cycle went live with a failing check for about a minute; the release script now stops on any failure." },
   { at: "11:40", s: [97, 91, 89, 92], weak: "Safety gap: a work permit that has not arrived was stopped in English but not in Bangla. Three hours of sleep raised no alarm. \"Monday to Friday\" in Bangla was read as two days.", did: "Closed all three and added 3 checks." },
-  { at: "11:43", s: [97, 92, 89, 92], weak: "Money without a $ sign was refused; a parking fine was counted as a tax cost.", did: "Both fixed, with 2 checks." },
+  { at: "11:41", s: [97, 92, 89, 92], weak: "Money without a $ sign was refused; a parking fine was counted as a tax cost.", did: "Both fixed, with 2 checks." },
+  { at: "11:44", s: [97, 93, 89, 92], weak: "On a phone, the open tab could sit off-screen.", did: "The tab bar now slides to the open tab." },
 ];
