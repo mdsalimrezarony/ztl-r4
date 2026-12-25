@@ -78,7 +78,7 @@ export function Planner() {
     if (!rec || !sim) return; const s = { ...sim, ...p }; if (p.vehicle) s.cents = Math.round(VEHICLES[p.vehicle].perMile * 100); setSim(s);
     const needs = { ...resolve(rec.intake, user), hours: s.hours, target: s.target || null, vehicle: s.vehicle };
     const options = plan({ intake: rec.intake, needs, prefs: mine ? prefs : null, log: mineLog, perMile: s.cents / 100 });
-    const pre = rec.flags.filter((f) => ["private", "inject", "learned"].includes(f.code));
+    const pre = rec.flags.filter((f) => ["private", "inject", "learned", "accident"].includes(f.code));
     setRec({ ...rec, options, explain: undefined, flags: [...pre, ...postCheck({ ...rec.intake, conflicts: [] }, needs, options)] });
     if (!options.some((o) => o.id === chosen)) setChosen(options[0]?.id ?? "");
   };

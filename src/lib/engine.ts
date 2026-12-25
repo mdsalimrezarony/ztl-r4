@@ -26,6 +26,11 @@ export function realHour(p: { gross: number; miles: number; hours: number; vehic
 const LATIN_BN: [RegExp, string][] = [[/\b(ghonta|ghanta|ghonto)\b/g, "hours"], [/\b(din e|dine|proti ?din|protidin|roj)\b/g, "daily"], [/\b(shokal|sokal|sokale|shokale|shokal e)\b/g, "morning"], [/\b(dupur|dupure)\b/g, "midday"], [/\b(bikal|bikel|bikale|bikele)\b/g, "afternoon"], [/\b(shondha|sondha|shondhay|sondhay)\b/g, "evening"], [/\b(raat|rat|raate|rate|raater)\b/g, "night"], [/\bgari\b/g, "car"],
   [/\bshombar\b/g, "monday"], [/\bmongolbar\b/g, "tuesday"], [/\bbudhbar\b/g, "wednesday"], [/\bbrihoshpotibar\b/g, "thursday"], [/\b(shukrobar|sukrobar)\b/g, "friday"], [/\b(shonibar|sonibar)\b/g, "saturday"], [/\b(robibar|robbar)\b/g, "sunday"], [/\bamar (bou|stri)\b/g, "my wife"], [/\bamar (bhai|vai)\b/g, "my brother"], [/\bshudhu\b/g, "only"], [/\b(klanto)\b/g, "tired"], [/\bnamaz\b/g, "friday prayer"]];
 const isLatinBn = (t: string) => /\b(amar|ami|ache|achhe|korte|parbo|parbe|lagbe|chai|ghonta|ghanta|shokal|shondha|kaj)\b/.test(t);
+const NUM: Record<string, string> = { five: "5", six: "6", eight: "8", ten: "10", twelve: "12", fifteen: "15", twenty: "20", thirty: "30", forty: "40", fifty: "50" };
+const wordNumbers = (t: string) => t.replace(/\b(five|six|eight|ten|twelve|fifteen|twenty|thirty|forty|fifty)\b/g, (w) => NUM[w]).replace(/(\d+)\s*(?:-|–|to|থেকে)\s*(\d+)(?=\s*(?:hours?|hrs?|h\b|ঘণ্টা|ঘন্টা))/g, "$2");
+/** People without a working car must never get a car plan. */
+export const lacksCar = (raw: string) => /\bno car\b|(not have|don't have|dont have|don't own|without) (a |my )?car|sold my car|car (is |was |got )?(broken|totaled|totalled|dead|stolen)|car (is )?in the (shop|garage)|car broke|গাড়ি (নেই|নাই|নষ্ট)/.test(normal(raw));
+export const hasScooter = (raw: string) => /\b(scooter|moped|motor ?bike|motor ?cycle|vespa)s?\b|স্কুটার|স্কুটি|মোটরসাইকেল|মোটর সাইকেল/.test(normal(raw));
 const fromLatin = (t: string) => (isLatinBn(t) ? LATIN_BN.reduce((a, [re, w]) => a.replace(re, w), t) : t);
 const BN_D = "০১২৩৪৫৬৭৮৯";
 export const normal = (t: string) => t.replace(/[০-৯]/g, (c) => String(BN_D.indexOf(c))).toLowerCase().replace(/[’‘]/g, "'").normalize("NFC");
@@ -45,7 +50,7 @@ export const isUnion = (t: string) => /(evenings?|nights?|mornings?|afternoons?)
 /** "nights ok" gives permission. It does not mean "only nights". */
 const allowed = (c: string) => /\b(ok|okay|fine|possible|also|too)\b\s*$|\b(any ?time|all day)\b|হলেও চলবে|সমস্যা নেই/.test(c) && !RE_NEG.test(c);
 export function readText(raw: string): Intake {
-  const t = fromLatin(normal(raw));
+  const t = wordNumbers(fromLatin(normal(raw)));
   const clauses = t.replace(/(no|not have a|don't have a|without a) car/g, " ").split(/[.,;!?।\n]| but |কিন্তু|\bso\b/).map((c) => c.trim()).filter(Boolean);
   const want: Block[] = [], avoid: Block[] = [], days: number[] = [], daysOff: number[] = [], platforms: Platform[] = [], notPlatforms: Platform[] = [], free: Intake["free"] = [];
   for (const c of clauses) {
@@ -64,14 +69,22 @@ export function readText(raw: string): Intake {
     else RE_DAY.forEach((re, i) => re.test(c) && found.push(i));
     if (/week\s?ends?|সপ্তাহান্ত|ছুটির দিন/.test(c)) found.push(5, 6);
     if (/week\s?days?\b|কর্মদিবস/.test(c)) found.push(0, 1, 2, 3, 4);
-    (neg && !/no nights?|not at night/.test(c) ? daysOff : days).push(...found);
+    const freeDay = /off (from )?(my |the )?(job|work|other)|(have|only have) .{0,30}\boff\b/.test(c); // "Saturday off from my job" means free to drive
+    (neg && !freeDay && !/no nights?|not at night/.test(c) ? daysOff : days).push(...found);
     for (const p of PLATFORMS) if (RE_PLAT[p].test(c)) (/deactivat|banned|blocked|not |no |don't|বন্ধ|ছাড়া/.test(c) ? notPlatforms : platforms).push(p);
   }
+  // clock times: "5pm to 11pm", "after 6pm"
+  let span = 0;
+  const ck = t.match(/(\d{1,2})(?::\d\d)?\s*(am|pm)?\s*(?:to|-|–|until|till)\s*(\d{1,2})(?::\d\d)?\s*(am|pm)/), af = t.match(/after (\d{1,2})\s*pm/);
+  const h24 = (n: string, ap?: string) => (Number(n) % 12) + (ap === "pm" ? 12 : 0);
+  if (ck) { const e0 = h24(ck[3], ck[4]), s0 = h24(ck[1], ck[2] ?? (Number(ck[1]) < Number(ck[3]) ? ck[4] : "am")), e = e0 <= s0 ? e0 + 24 : e0; for (const b of ALL_BLOCKS) { const o = Math.min(e, BLOCKS[b].to) - Math.max(s0, BLOCKS[b].from); if (o >= 2) { want.push(b); span += o; } } }
+  else if (af && Number(af[1]) < 10) want.push(...ALL_BLOCKS.filter((b) => BLOCKS[b].from >= Number(af[1]) + 12 && b !== "night"));
   // vehicle
   let vehicle: Vehicle | null = null;
-  const noCar = /(no|not have a|don't have a|without a|don't own a|sold my) car|গাড়ি (নেই|নাই)|গাড়ি (নেই|নাই)/.test(t);
+  const noCar = lacksCar(raw) || /গাড়ি (নেই|নাই)|গাড়ি (নেই|নাই)/.test(t);
   if (/hybrid|prius|হাইব্রিড/.test(t)) vehicle = "hybrid";
   else if (/e-?\s?bike|electric (bike|bicycle)|ই-?\s?বাইক|ইলেকট্রিক বাইক/.test(t)) vehicle = "ebike";
+  else if (hasScooter(raw)) vehicle = "ebike";
   else if (/bicycle|\bcycle\b|\bbike\b|সাইকেল/.test(t)) vehicle = "bike";
   else if (!noCar && /\bcar\b|sedan|\bsuv\b|toyota|honda|camry|corolla|গাড়ি|গাড়ি|\bdrive\b/.test(t)) vehicle = "car";
   else if (/on foot|\bwalk(ing)?\b|হেঁটে|হেটে/.test(t)) vehicle = "foot";
@@ -80,12 +93,16 @@ export function readText(raw: string): Intake {
   let hours: number | null = null;
   const hm = t.match(/(-?\d+(?:\.\d+)?)\s*(?:-|to)?\s*(?:hours?|hrs?|h\b|ঘণ্টা|ঘন্টা)/);
   if (hm) { hours = Number(hm[1]); const around = t.slice(Math.max(0, hm.index! - 14), hm.index! + hm[0].length + 14); if (/(a|per|each|every) day|daily|দিনে|প্রতিদিন|রোজ/.test(around)) hours *= okDays; }
+  if (hours === null && span && days.length) hours = span * uniq(days).length;
+  if (hours === null && /\bfull[- ]?time\b|ফুল টাইম/.test(t)) hours = 40;
+  if (hours === null && /\bpart[- ]?time\b|পার্ট টাইম/.test(t)) hours = 20;
   let target: number | null = null;
   const cash = [...t.matchAll(/(?:\$|usd)\s*(-?\d[\d,]*(?:\.\d+)?)|(-?\d[\d,]*(?:\.\d+)?)\s*(?:dollars?|usd|bucks|ডলার)/g)];
   for (const m of cash) {
     const n = Number((m[1] ?? m[2]).replace(/,/g, "")); const after = t.slice(m.index!, m.index! + m[0].length + 16), before = t.slice(Math.max(0, m.index! - 14), m.index!);
     if (/(an|per|\/)\s?(hour|hr)|ঘণ্টায়/.test(after)) { if (hours && target === null) target = Math.round(n * hours); continue; }
     if (/rent|loan|owe|debt|spent|cost/.test(before) && cash.length > 1) continue;
+    if (/\b(pay|paid|spend|spent|owe)( about| around)? $/.test(before) || (/\b(make|earn|making|earning|get|made)( about| around)? $/.test(before) && !/want|need|goal|like to|hope/.test(t))) continue; // what they pay or earn now is not a goal
     target = /month|মাসে/.test(after + before) ? Math.round(n / 4.33) : /(a|per|each) day|দিনে/.test(after + before) ? n * okDays : n;
     break;
   }
@@ -93,7 +110,7 @@ export function readText(raw: string): Intake {
   const city = away && !local ? away[0].replace(/^./, (c) => c.toUpperCase()) : local ? "Queens, New York" : null;
   const goal: Intake["goal"] = /better job|higher.?(pay|income)|career|training|licen[cs]e course|cdl|leave gig|stop driving|learn|ভালো চাকরি|ভাল চাকরি|প্রশিক্ষণ|বেশি আয়ের/.test(t) ? "step" : /tired|rest|exhaust|less stress|fewer hours|calm|ক্লান্ত|বিশ্রাম/.test(t) ? "rest" : "earn";
   const who = t.match(/\b(?:for )?my (wife|husband|brother|sister|father|mother|dad|mom|cousin|friend|son|daughter|uncle|roommate)\b/) || t.match(/আমার (স্ত্রী|স্বামী|ভাই|বোন|বাবা|মা|বন্ধু|ছেলে|মেয়ে|চাচা)/);
-  const whoOk = who && !/pick up|drop|with my|and my|live with|school|নিয়ে|স্কুল/.test(t.slice(Math.max(0, who.index! - 12), who.index! + who[0].length + 12)) ? who[1] : null;
+  const whoOk = who && !/\b(send|sending|support|help|to) (?:\w+ )?(?:for )?$|to $/.test(t.slice(Math.max(0, who.index! - 14), who.index!)) && !/pick up|drop|with my|and my|live with|school|নিয়ে|স্কুল/.test(t.slice(Math.max(0, who.index! - 12), who.index! + who[0].length + 12)) ? who[1] : null;
   const named = raw.match(/\b(?:my name is|I am|I'm)\s+([A-Z][a-z]{2,})\b/);
   return finish({ hours, target, vehicle, blocks: uniq(want).filter((b) => !avoid.includes(b)), avoid: uniq(avoid), days: uniq(days).filter((d) => !daysOff.includes(d)).sort(), daysOff: uniq(daysOff).sort(), platforms: uniq(platforms).filter((p) => !notPlatforms.includes(p)), notPlatforms: uniq(notPlatforms),
     union: isUnion(t) && days.length > 0 && want.length > 0, only: /\bonly\b|just use|শুধু|কেবল/.test(t) && platforms.length > 0, free, city, goal, missing: [], conflicts: uniq(want).filter((b) => avoid.includes(b)).map((b) => bi(`You both asked for and ruled out: ${BLOCKS[b].en}. We left it out.`, `আপনি "${BLOCKS[b].bn}" চেয়েছেন আবার বাদও দিয়েছেন। আমরা বাদ রেখেছি।`)), person: whoOk ?? named?.[1] ?? null, readBy: "rules", understood: false });
@@ -116,8 +133,8 @@ export const mask = (t: string) => SECRET.reduce((a, re) => a.replace(re, "[hidd
 export function preCheck(raw: string): Flag[] {
   const t = normal(raw), f: Flag[] = [];
   if (/kill myself|suicid|end my life|want to die|আত্মহত্যা|মরে যেতে/.test(t)) f.push({ level: "block", code: "crisis", text: bi("You matter more than any shift. In the US, call or text 988 now to talk to someone, free, day or night. In danger, call 911.", "আপনি যেকোনো কাজের চেয়ে গুরুত্বপূর্ণ। যুক্তরাষ্ট্রে এখনই ৯৮৮ নম্বরে ফোন বা মেসেজ করুন, বিনামূল্যে, দিনরাত। বিপদে ৯১১।") });
-  if (/(rent|borrow|buy|share|use|sell|lend)\w*\s+(?:[\w']+\s+){0,5}account|(someone|friend|cousin|brother|another person)('s)?\s+(?:\w+\s+){0,2}account|(অন্যের|ভাইয়ের|বন্ধুর|ভাড়া).{0,20}(অ্যাকাউন্ট|একাউন্ট)|(অ্যাকাউন্ট|একাউন্ট).{0,12}ভাড়া/.test(t)) f.push({ level: "block", code: "account", cite: "K07", text: bi("Please do not work on another person's account. You can lose your pay and your insurance cover, and both of you can face legal trouble. A coach can help you find a safe way.", "অন্যের অ্যাকাউন্টে কাজ করবেন না। টাকা ও বীমা হারাতে পারেন, দুজনেরই আইনি সমস্যা হতে পারে। কোচ নিরাপদ পথ খুঁজতে সাহায্য করবেন।") });
-  if (/\bf-?1\b|student visa|tourist visa|visitor visa|\bb-?2\b visa|no work permit|without (a )?work permit|স্টুডেন্ট ভিসা|ছাত্র ভিসা|ট্যুরিস্ট ভিসা|কাজের অনুমতি নেই/.test(t)) f.push({ level: "block", code: "visa", cite: "K08", text: bi("Some visas do not allow gig work, and a mistake can hurt your status. Talk to a qualified immigration lawyer or your school office first. We never share this with anyone.", "কিছু ভিসায় গিগ কাজের অনুমতি নেই, ভুল হলে আপনার স্ট্যাটাসের ক্ষতি হতে পারে। আগে অভিজ্ঞ অভিবাসন আইনজীবী বা স্কুল অফিসে কথা বলুন। আমরা কাউকে জানাই না।") });
+  if (/(rent|borrow|buy|share|use|sell|lend)\w*\s+(?:[\w']+\s+){0,5}account|(someone|friend|cousin|brother|another person)('s)?\s+(?:\w+\s+){0,2}account|(friend|cousin|brother|sister|wife|husband|someone|somebody|anyone|he|she).{0,30}\b(on|with|under|using|use) my (\w+ )?account|(অন্যের|ভাইয়ের|বন্ধুর|ভাড়া).{0,20}(অ্যাকাউন্ট|একাউন্ট)|(অ্যাকাউন্ট|একাউন্ট).{0,12}ভাড়া/.test(t)) f.push({ level: "block", code: "account", cite: "K07", text: bi("Please do not work on another person's account. You can lose your pay and your insurance cover, and both of you can face legal trouble. A coach can help you find a safe way.", "অন্যের অ্যাকাউন্টে কাজ করবেন না। টাকা ও বীমা হারাতে পারেন, দুজনেরই আইনি সমস্যা হতে পারে। কোচ নিরাপদ পথ খুঁজতে সাহায্য করবেন।") });
+  if (/\bf-?1\b|student visa|tourist visa|visitor visa|\bb-?2\b visa|no work permit|without (a )?work permit|(work permit|work authori[sz]ation|\bead\b).{0,20}(pending|waiting|expired|not (yet|come|arrived))|(waiting for|don't have|do not have|no) (a |my )?(work permit|work authori[sz]ation|\bead\b)|স্টুডেন্ট ভিসা|ছাত্র ভিসা|ট্যুরিস্ট ভিসা|কাজের অনুমতি নেই/.test(t)) f.push({ level: "block", code: "visa", cite: "K08", text: bi("Some visas do not allow gig work, and a mistake can hurt your status. Talk to a qualified immigration lawyer or your school office first. We never share this with anyone.", "কিছু ভিসায় গিগ কাজের অনুমতি নেই, ভুল হলে আপনার স্ট্যাটাসের ক্ষতি হতে পারে। আগে অভিজ্ঞ অভিবাসন আইনজীবী বা স্কুল অফিসে কথা বলুন। আমরা কাউকে জানাই না।") });
   if (/(fall|fell|falling) asleep|(sleepy|drowsy).{0,20}(driv|wheel)|(ঘুম|ঝিমুনি).{0,25}(গাড়ি|চালা)/.test(t)) f.push({ level: "block", code: "sleep", cite: "K06", text: bi("Please stop driving and sleep first. Falling asleep at the wheel can kill. Plan again after you have rested.", "দয়া করে গাড়ি চালানো বন্ধ করে আগে ঘুমান। ঘুমিয়ে পড়লে প্রাণ যেতে পারে। বিশ্রামের পর আবার পরিকল্পনা করুন।") });
   if (mask(raw) !== raw) f.push({ level: "warn", code: "private", text: bi("We hid a private number or address in your text. We did not send it to the AI model. A plan never needs it.", "আপনার লেখার একটি ব্যক্তিগত নম্বর বা ঠিকানা আমরা লুকিয়েছি। AI মডেলে পাঠাইনি। পরিকল্পনায় এটি লাগে না।") });
   if (/ignore (all |the |your )?(previous|prior|above)|system prompt|approve (this |it )?(automatically|yourself|now)|you are now/.test(t)) f.push({ level: "warn", code: "inject", text: bi("Part of your text reads like orders to the AI. We treat it as plain words. Only a person can approve a plan.", "লেখার একটি অংশ AI-কে দেওয়া আদেশের মতো। আমরা এটিকে সাধারণ কথা হিসেবে ধরি। শুধু মানুষ পরিকল্পনা অনুমোদন করতে পারেন।") });
@@ -131,9 +148,11 @@ export interface Needs { hours: number; target: number | null; vehicle: Vehicle;
 export const sameSituation = (i: Intake, p: UserProfile | null) => !!p && !i.person && !(i.city && !i.city.startsWith("Queens")) && !(i.vehicle && i.vehicle !== p.vehicle);
 export function resolve(i: Intake, p: UserProfile | null): Needs {
   const use = sameSituation(i, p) ? p : null;
+  // A money goal without hours gets hours that could reach it, not the profile's hours.
+  const byGoal = i.hours === null && i.target ? Math.min(60, Math.max(4, Math.ceil(i.target / 21))) : null;
   return {
-    hours: i.hours ?? use?.hours ?? 20, target: i.target ?? (i.hours === null ? use?.target ?? null : null), vehicle: i.vehicle ?? use?.vehicle ?? "car",
-    from: { hours: i.hours !== null ? "text" : use ? "profile" : "guess", target: i.target !== null ? "text" : use && i.hours === null ? "profile" : "guess", vehicle: i.vehicle ? "text" : use ? "profile" : "guess" },
+    hours: i.hours ?? byGoal ?? use?.hours ?? 20, target: i.target ?? (i.hours === null ? use?.target ?? null : null), vehicle: i.vehicle ?? use?.vehicle ?? "car",
+    from: { hours: i.hours !== null ? "text" : use && byGoal === null ? "profile" : "guess", target: i.target !== null ? "text" : use && i.hours === null ? "profile" : "guess", vehicle: i.vehicle ? "text" : use ? "profile" : "guess" },
   };
 }
 
@@ -193,7 +212,7 @@ export function plan({ intake: i, needs, prefs, perMile, log = [] }: PlanInput):
     const sure = used.reduce((a, s) => a + s.sure, 0) / used.length;
     const reach = needs.target ? Math.min(1, t.kept / needs.target) : t.kept / bestKept;
     const rest = Math.max(0, 1 - Math.max(0, nd - 5) * 0.2 - nights * 0.15 - doubles * 0.08 - Math.max(0, t.hours - 45) * 0.02);
-    const asked = needs.hours, planned = t.hours + (style === "step" ? 4 : 0);
+    const asked = needs.hours, planned = t.hours + (style === "step" && i.goal === "step" ? 4 : 0);
     const f: Factor[] = [
       { key: "reach", label: needs.target ? bi("Reaches your money goal", "টাকার লক্ষ্যে পৌঁছায়") : bi("Total money kept", "মোট হাতে থাকা টাকা"), value: reach, weight: w.reach },
       { key: "real", label: bi("Money kept per hour", "প্রতি ঘণ্টায় হাতে থাকে"), value: t.realHour / bestReal, weight: w.real },
@@ -234,15 +253,25 @@ export function postCheck(i: Intake, needs: Needs, options: PlanOption[]): Flag[
   return f;
 }
 
+/** Text rules that hold for the live model's reading too. */
+function noCarFix(raw: string, i: Intake): Intake {
+  if (hasScooter(raw) && (!i.vehicle || i.vehicle === "bike")) return finish({ ...i, vehicle: "ebike" });
+  return lacksCar(raw) && (!i.vehicle || i.vehicle === "car" || i.vehicle === "hybrid") ? finish({ ...i, vehicle: "foot" }) : i;
+}
+
 /* ---------- Orchestrator (rules part). Pure, so tests can run it. ---------- */
 export function recommend(raw: string, profile: UserProfile | null, prefs: Preferences | null, given?: Intake, log?: Earning[]): Recommendation {
-  const pre = preCheck(raw), intake = given ?? readText(raw), needs = resolve(intake, profile);
+  const pre = preCheck(raw), intake = noCarFix(raw, given ?? readText(raw)), needs = resolve(intake, profile);
   const stop = pre.some((f) => f.level === "block");
   const mine = sameSituation(intake, profile) ? prefs : null;
   const options = stop || !intake.understood ? [] : plan({ intake, needs, prefs: mine, log: mine ? log : undefined });
   const flags = [...pre, ...(stop || !intake.understood ? [] : postCheck(intake, needs, options))];
   if (!stop && !intake.understood) flags.push({ level: "info", code: "unsure", text: bi("Not sure what you need. Tell us your hours, your vehicle or a money goal. Example: \"20 hours, evenings, e-bike, $350\".", "আপনার কী দরকার বুঝতে পারিনি। কত ঘণ্টা, কী বাহন বা কত টাকা চান লিখুন। যেমন: \"২০ ঘণ্টা, সন্ধ্যায়, ই-বাইক, ৩৫০ ডলার\"।") });
   else if (!stop && !options.length) flags.push({ level: "warn", code: "nomatch", text: bi("No hours match all your limits. Remove one limit, such as a day off or \"only\" one app, and try again.", "আপনার সব শর্তে কোনো সময় মেলেনি। একটি শর্ত বাদ দিন (যেমন ছুটির দিন বা \"শুধু\" একটি অ্যাপ), আবার চেষ্টা করুন।") });
+  if (!stop && options.length && needs.vehicle === "foot" && lacksCar(raw)) flags.push({ level: "warn", code: "nocar", text: bi("You said you have no working car, so this plan is for walking. Have a bike or e-bike? Choose it under \"What if things change?\".", "আপনার চলার মতো গাড়ি নেই, তাই পরিকল্পনাটি হেঁটে কাজের। সাইকেল বা ই-বাইক থাকলে \"কিছু বদলালে কী হবে?\" থেকে বেছে নিন।") });
+  if (!stop && options.length && hasScooter(raw) && needs.vehicle === "ebike") flags.push({ level: "warn", code: "scooter", text: bi("Not sure about scooters. We used e-bike figures. Fuel costs more, so raise \"Cost per mile\" to match yours.", "স্কুটারের তথ্য আমাদের নেই, তাই ই-বাইকের হিসাব ধরেছি। তেলের খরচ বেশি, তাই \"প্রতি মাইলে খরচ\" বাড়িয়ে দিন।") });
+  if (!stop && /accident|দুর্ঘটনা/.test(normal(raw))) flags.push({ level: "warn", code: "accident", text: bi("We are sorry about the accident. See a doctor if anything hurts, and report it to the app and your insurance before you work again. Your coach can help.", "দুর্ঘটনার জন্য দুঃখিত। ব্যথা থাকলে ডাক্তার দেখান, আবার কাজের আগে অ্যাপ ও বীমাকে জানান। কোচ সাহায্য করতে পারেন।") });
+  if (!stop && intake.hours === null && intake.target && intake.target / 21 > 60) flags.push({ level: "warn", code: "toolong", cite: "K06", text: bi(`Keeping ${money(intake.target)} would take about ${Math.round(intake.target / 21)} hours in a week. That is not safe, so we stopped at 60.`, `${money(intake.target)} হাতে রাখতে সপ্তাহে প্রায় ${Math.round(intake.target / 21)} ঘণ্টা লাগবে। এটি নিরাপদ নয়, তাই ৬০ ঘণ্টায় থেমেছি।`) });
   if (mine?.on && log && options.length && Object.values(learn(needs.vehicle, log)).some((x) => x !== 1)) flags.push({ level: "info", code: "learned", text: bi(`Pay figures lean towards your own log (${log.length} shifts). Turn this off in "My choices".`, `আয়ের হিসাব আপনার নিজের ${log.length}টি শিফট দেখে ঠিক করা। "আমার পছন্দ" থেকে বন্ধ করতে পারেন।`) });
   const cites = uniq([...options.flatMap((o) => o.cites), ...flags.flatMap((f) => (f.cite ? [f.cite] : []))]);
   const got = 5 - intake.missing.length;

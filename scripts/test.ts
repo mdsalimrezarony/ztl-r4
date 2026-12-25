@@ -27,6 +27,18 @@ t("other person: no memory", recommend("My wife has an e-bike, 15 hours", u1, s.
 t("no false no-night claim", recommend("only nights, car, 12 hours", u1, null).options.every((o) => !o.reasons[2].en.includes("no late nights")));
 const lb = readText("amar gari ache, shoptahe 25 ghonta kaj korte parbo. shokal bhalo, raate parbo na. 550 dollar lagbe"); t("Bangla in English letters", lb.vehicle === "car" && lb.hours === 25 && lb.target === 550 && lb.blocks.join() === "morning" && lb.avoid.join() === "night");
 t("English rate word safe", readText("what rate for 20 hours evenings").avoid.length === 0);
+const rd = (x: string) => recommend(x, u1, null), codes = (x: string) => rd(x).flags.map((f) => f.code);
+t("range of hours", readText("I can work 20-25 hours on weekends, car").hours === 25);
+t("off from job means free", readText("I only have Saturday and Sunday off from my job. Car.").days.join() === "5,6");
+t("no car never gets car plan", rd("new to USA, no car, 30 hrs, $450").options.every((o) => o.shifts.every((x) => x.platform !== "Uber" && x.platform !== "Lyft")) && codes("my car is broken, 10 hours").includes("nocar"));
+t("permit pending stops", codes("work permit is pending, can I drive uber?").includes("visa") && !codes("I have a work permit and a car, 25 hours").includes("visa"));
+t("sharing my account stops", codes("can my cousin drive on my account while I travel?").includes("account"));
+t("goal sets hours", rd("Car. Need extra $300").options[0].hours <= 16); t("unsafe goal", codes("I need $2000 this week, car").includes("toolong"));
+t("sending to mother is not her plan", readText("need 800 dollars a month sending home to my mother, ebike").person === null);
+t("clock times", readText("I want to work from 5pm to 11pm Monday Wednesday Friday, car").blocks.join() === "evening" && readText("after 6pm, car").blocks.join() === "evening");
+t("number words", readText("twenty hours a week, car").hours === 20); t("full time", readText("full time, car").hours === 40); t("scooter", codes("part time evenings with my scooter").includes("scooter"));
+t("current pay is not a goal", readText("I drive 50 hours a week and make $1200 but have nothing left").target === null && readText("I pay $300 rent weekly, car, 25 hours").target === null && readText("I want to make $900, car").target === 900);
+t("training first only when asked", rd("Car, Saturday and Sunday off from my job. Need extra $300").options[0].style !== "step" && rd("40 hours hybrid, tired, I want training for a better job").options.some((o) => o.style === "step"));
 // ranking
 const n = recommend("30 hours car Queens $700 no nights", u1, null); t("normal request", n.options.length >= 3 && n.options.every((o, i, x) => !i || x[i - 1].score >= o.score));
 t("cites exist", n.cites.every((c) => SLOTS.some((x) => x.id === c) || KNOWLEDGE.some((x) => x.id === c)));

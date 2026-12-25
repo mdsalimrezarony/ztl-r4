@@ -66,6 +66,7 @@ export const LOG = [
   ["Database or browser storage?", "Browser only. It is honest for a demo and keeps private money data off our server."],
   ["Platform connections", "Not built. Uber, Lyft and others do not offer this demo a data link, so workers log one line or import a statement file."],
   ["How does the best-hours forecast learn?", "Each app's sample pay moves towards the worker's own average. Two shifts move it a little, twenty a lot, never more than 30%."],
+  ["A money goal with no hours?", "We work out hours that could reach it, and warn above 60. We do not borrow the demo worker's hours."],
   ["When does memory apply?", "Only when the words fit the profile. Another person, city or vehicle gets a plan without the demo worker's habits."],
 ];
 export const LIMITS = [
@@ -84,4 +85,5 @@ export const CYCLES: { at: string; s: [number, number, number, number]; weak: st
   { at: "11:25", s: [91, 85, 88, 85], weak: "No forecast of good hours; every shift typed by hand; slides were mostly words; undo by a coach was logged as the worker.", did: "Added the best-hours forecast, statement import and slide drawings. Fixed the log." },
   { at: "11:28", s: [93, 87, 88, 88], weak: "Forecast and planner showed different sums; activity log stayed English in Bangla mode; backup rules could not read Bangla in English letters.", did: "Planner now learns from the same log. Log actions translated. Reader extended. Accessibility scan (axe, WCAG A and AA) found no problems on 22 views." },
   { at: "11:31", s: [94, 89, 89, 90], weak: "Notes to the coach never arrived; a refused plan had no next step; default icon and error page; one diagram arrow led nowhere.", did: "Notes now reach the coach desk. Refused plans show the reason and a try-again button. Added icon, error page and security policy. Finished the diagram." },
+  { at: "11:33", s: [96, 91, 89, 91], weak: "21 messy real-life sentences broke the reader: \"no car\" got a car plan, a pending work permit and a shared account were not stopped, \"20-25 hours\" and \"off from my job\" were misread.", did: "Fixed each one in the rules, so they also hold when the live AI reads the text. Added 14 checks." },
 ];
