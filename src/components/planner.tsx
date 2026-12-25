@@ -14,6 +14,7 @@ export const EXAMPLES = [
   { en: "I have a car and 30 hours in Queens. Mornings and evenings are best, no late nights. Keep Friday prayer free. I need $700.", bn: "আমার গাড়ি আছে, কুইন্সে সপ্তাহে ৩০ ঘণ্টা কাজ করতে পারি। সকাল ও সন্ধ্যা ভালো। গভীর রাতে কাজ করতে চাই না। জুমার সময় ফাঁকা চাই। ৭০০ ডলার দরকার।", tEn: "Car, 30 hours", tBn: "গাড়ি, ৩০ ঘণ্টা" },
   { en: "My wife has an e-bike and 15 hours. Only DoorDash, evenings, in Astoria. She wants $300.", bn: "আমার স্ত্রী ই-বাইকে ১৫ ঘণ্টা কাজ করবেন। শুধু DoorDash, সন্ধ্যায়, অ্যাস্টোরিয়ায়। ৩০০ ডলার চান।", tEn: "My wife, e-bike", tBn: "স্ত্রী, ই-বাইক" },
   { en: "I drive a hybrid 40 hours in Queens and I am tired. I want to learn for a better job. $850.", bn: "আমি কুইন্সে হাইব্রিড গাড়ি ৪০ ঘণ্টা চালাই, ক্লান্ত। ভালো চাকরির জন্য প্রশিক্ষণ নিতে চাই। ৮৫০ ডলার দরকার।", tEn: "Tired, want better work", tBn: "ক্লান্ত, ভালো কাজ চাই" },
+  { en: "amar gari ache, shoptahe 25 ghonta kaj korte parbo. shokal bhalo, raate parbo na. 550 dollar lagbe", bn: "amar gari ache, shoptahe 25 ghonta kaj korte parbo. shokal bhalo, raate parbo na. 550 dollar lagbe", tEn: "Amar gari ache...", tBn: "Amar gari ache..." },
 ];
 const BN_WHO: Record<string, string> = { wife: "স্ত্রী", husband: "স্বামী", brother: "ভাই", sister: "বোন", father: "বাবা", mother: "মা", friend: "বন্ধু", son: "ছেলে", daughter: "মেয়ে", cousin: "আত্মীয়" };
 type Speech = { lang: string; onresult: (e: { results: { 0: { transcript: string } }[] }) => void; onend: () => void; onerror: () => void; start: () => void };

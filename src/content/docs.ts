@@ -45,6 +45,7 @@ export const FEATURES: [string, string, string, string, string][] = [
   ["SHOULD", "CSV and JSON export, printable report", "Papers for a tax preparer", "/data", "Working"],
   ["CAN", "Best-hours forecast that learns from your own log", "Bad hours and empty miles", "/app?tab=best", "Working"],
   ["CAN", "Import a statement by paste or CSV file", "Typing every shift takes time", "/app?tab=money", "Working"],
+  ["CAN", "Reads Bangla typed in English letters", "Many people have no Bangla keyboard", "/app", "Working"],
   ["CAN", "Check an offer: good, close or low, with the fair price", "Seconds to decide on an offer", "/app?tab=offer", "Working"],
   ["CAN", "Rent, bills and money sent home, counted in hours", "Goals without a number of hours", "/app?tab=money", "Working"],
   ["CAN", "Read a plan aloud", "Reading is slow", "/app", "Needs a voice on the device"],
@@ -80,4 +81,6 @@ export const CYCLES: { at: string; s: [number, number, number, number]; weak: st
   { at: "11:15", s: [80, 72, 84, 30], weak: "Phone planner wider than the screen; \"evenings and weekends\" misread; calmer week had no day off; live AI timed out; document pages missing.", did: "Fixed the layout, the reading rule and the rest rule. Ran both models side by side. Wrote the document pages." },
   { at: "11:21", s: [84, 80, 86, 80], weak: "Plans sat below the notes on a phone; Bangla chart labels collided; no help for a live offer; pay not linked to rent or money sent home; no way to say \"I have no TLC licence\".", did: "Page now moves to the best plan. Added offer check, month in hours, read aloud and a no-licence button." },
   { at: "11:22", s: [88, 82, 86, 82], weak: "Tested as four other people: \"nights ok\" read as only nights; demo memory changed a Houston visitor's plan; New York note shown for Houston.", did: "Fixed each one and added four checks so they stay fixed." },
+  { at: "11:25", s: [91, 85, 88, 85], weak: "No forecast of good hours; every shift typed by hand; slides were mostly words; undo by a coach was logged as the worker.", did: "Added the best-hours forecast, statement import and slide drawings. Fixed the log." },
+  { at: "11:28", s: [93, 87, 88, 88], weak: "Forecast and planner showed different sums; activity log stayed English in Bangla mode; backup rules could not read Bangla in English letters.", did: "Planner now learns from the same log. Log actions translated. Reader extended. Accessibility scan (axe, WCAG A and AA) found no problems on 22 views." },
 ];

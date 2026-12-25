@@ -22,6 +22,11 @@ export function realHour(p: { gross: number; miles: number; hours: number; vehic
 }
 
 /* ---------- Listener: plain text to fields ---------- */
+/** Bangla typed in English letters ("amar gari ache") is turned into words the reader knows. */
+const LATIN_BN: [RegExp, string][] = [[/\b(ghonta|ghanta|ghonto)\b/g, "hours"], [/\b(din e|dine|proti ?din|protidin|roj)\b/g, "daily"], [/\b(shokal|sokal|sokale|shokale|shokal e)\b/g, "morning"], [/\b(dupur|dupure)\b/g, "midday"], [/\b(bikal|bikel|bikale|bikele)\b/g, "afternoon"], [/\b(shondha|sondha|shondhay|sondhay)\b/g, "evening"], [/\b(raat|rat|raate|rate|raater)\b/g, "night"], [/\bgari\b/g, "car"],
+  [/\bshombar\b/g, "monday"], [/\bmongolbar\b/g, "tuesday"], [/\bbudhbar\b/g, "wednesday"], [/\bbrihoshpotibar\b/g, "thursday"], [/\b(shukrobar|sukrobar)\b/g, "friday"], [/\b(shonibar|sonibar)\b/g, "saturday"], [/\b(robibar|robbar)\b/g, "sunday"], [/\bamar (bou|stri)\b/g, "my wife"], [/\bamar (bhai|vai)\b/g, "my brother"], [/\bshudhu\b/g, "only"], [/\b(klanto)\b/g, "tired"], [/\bnamaz\b/g, "friday prayer"]];
+const isLatinBn = (t: string) => /\b(amar|ami|ache|achhe|korte|parbo|parbe|lagbe|chai|ghonta|ghanta|shokal|shondha|kaj)\b/.test(t);
+const fromLatin = (t: string) => (isLatinBn(t) ? LATIN_BN.reduce((a, [re, w]) => a.replace(re, w), t) : t);
 const BN_D = "০১২৩৪৫৬৭৮৯";
 export const normal = (t: string) => t.replace(/[০-৯]/g, (c) => String(BN_D.indexOf(c))).toLowerCase().replace(/[’‘]/g, "'").normalize("NFC");
 const RE_BLOCK: Record<Block, RegExp> = {
@@ -30,7 +35,7 @@ const RE_BLOCK: Record<Block, RegExp> = {
 };
 const RE_DAY = [/\bmon(day)?s?\b|সোম/, /\btue(s|sday)?s?\b|মঙ্গল/, /\bwed(nesday)?s?\b|বুধ/, /\bthu(rs|rsday)?s?\b|বৃহ/, /\bfri(day)?s?\b|শুক্র/, /\bsat(urday)?s?\b|শনি/, /\bsun(day)?s?\b|রবি/];
 const RE_PLAT: Record<Platform, RegExp> = { Uber: /\buber\b|উবার/, Lyft: /\blyft\b|লিফট/, DoorDash: /door\s?dash|ডোরড্যাশ|ডোর ড্যাশ/, Instacart: /instacart|ইনস্টাকার্ট/, "Amazon Flex": /amazon|\bflex\b|অ্যামাজন|আমাজন/ };
-const RE_NEG = /\b(no|not|avoid|don't|dont|do not|can't|cant|cannot|never|without|except|hate|off)\b|\bnahi\b|না(\s|$)|নেই|নয়|বাদ|ছুটি|বন্ধ/;
+const RE_NEG = /\b(no|not|avoid|don't|dont|do not|can't|cant|cannot|never|without|except|hate|off|na|nai|nei|bondho|bad)\b|\bnahi\b|না(\s|$)|নেই|নয়|বাদ|ছুটি|বন্ধ/;
 const LOCAL = /queens|new york|\bnyc?\b|jackson heights|astoria|jamaica|flushing|brooklyn|manhattan|bronx|নিউ ?ইয়র্ক|কুইন্স|জ্যাকসন হাইটস|জ্যামাইকা|ব্রুকলিন|ব্রঙ্কস/;
 const AWAY = /\b(houston|dallas|austin|texas|detroit|hamtramck|michigan|chicago|los angeles|california|san francisco|seattle|miami|florida|boston|atlanta|philadelphia|buffalo|new jersey|denver|phoenix|toronto|london|dubai|dhaka|chittagong|sylhet|bangladesh)\b|(ঢাকা|চট্টগ্রাম|সিলেট|বাংলাদেশ|হিউস্টন|ডালাস|টেক্সাস|ডেট্রয়েট|মিশিগান|শিকাগো|লন্ডন|টরন্টো|বাফেলো|নিউ জার্সি)/;
 const uniq = <T,>(a: T[]) => [...new Set(a)];
@@ -40,7 +45,7 @@ export const isUnion = (t: string) => /(evenings?|nights?|mornings?|afternoons?)
 /** "nights ok" gives permission. It does not mean "only nights". */
 const allowed = (c: string) => /\b(ok|okay|fine|possible|also|too)\b\s*$|\b(any ?time|all day)\b|হলেও চলবে|সমস্যা নেই/.test(c) && !RE_NEG.test(c);
 export function readText(raw: string): Intake {
-  const t = normal(raw);
+  const t = fromLatin(normal(raw));
   const clauses = t.replace(/(no|not have a|don't have a|without a) car/g, " ").split(/[.,;!?।\n]| but |কিন্তু|\bso\b/).map((c) => c.trim()).filter(Boolean);
   const want: Block[] = [], avoid: Block[] = [], days: number[] = [], daysOff: number[] = [], platforms: Platform[] = [], notPlatforms: Platform[] = [], free: Intake["free"] = [];
   for (const c of clauses) {
@@ -50,7 +55,7 @@ export function readText(raw: string): Intake {
     for (const b of ALL_BLOCKS) if (RE_BLOCK[b].test(c) && !allowed(c)) {
       // "evenings, no nights" inside one clause: look only just before (English) the word
       const at = c.search(RE_BLOCK[b]), before = c.slice(Math.max(0, at - 26), at);
-      const bn = /[ঀ-৿]/.test(c);
+      const bn = /[ঀ-৿]/.test(c) || isLatinBn(t);
       (bn ? neg : RE_NEG.test(before)) ? avoid.push(b) : want.push(b);
     }
     const range = c.match(/(mon|tue|wed|thu|fri|sat|sun)[a-z]*\s*(?:to|-|through|–)\s*(mon|tue|wed|thu|fri|sat|sun)/);

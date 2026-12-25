@@ -25,6 +25,8 @@ t("nights ok is not nights only", readText("sedan, 45 hours, nights ok").blocks.
 const hx = recommend("I live in Houston, sedan, 45 hours, nights ok, want $1200", u1, s.prefs.u1); t("other city: no memory, no NYC note, enough hours", hx.options.every((o) => !o.memory) && !hx.flags.some((f) => f.code === "tlc") && hx.options[0].hours >= 38);
 t("other person: no memory", recommend("My wife has an e-bike, 15 hours", u1, s.prefs.u1).options.every((o) => !o.memory));
 t("no false no-night claim", recommend("only nights, car, 12 hours", u1, null).options.every((o) => !o.reasons[2].en.includes("no late nights")));
+const lb = readText("amar gari ache, shoptahe 25 ghonta kaj korte parbo. shokal bhalo, raate parbo na. 550 dollar lagbe"); t("Bangla in English letters", lb.vehicle === "car" && lb.hours === 25 && lb.target === 550 && lb.blocks.join() === "morning" && lb.avoid.join() === "night");
+t("English rate word safe", readText("what rate for 20 hours evenings").avoid.length === 0);
 // ranking
 const n = recommend("30 hours car Queens $700 no nights", u1, null); t("normal request", n.options.length >= 3 && n.options.every((o, i, x) => !i || x[i - 1].score >= o.score));
 t("cites exist", n.cites.every((c) => SLOTS.some((x) => x.id === c) || KNOWLEDGE.some((x) => x.id === c)));
