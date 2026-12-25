@@ -35,6 +35,8 @@ const LOCAL = /queens|new york|\bnyc?\b|jackson heights|astoria|jamaica|flushing
 const AWAY = /\b(houston|dallas|austin|texas|detroit|hamtramck|michigan|chicago|los angeles|california|san francisco|seattle|miami|florida|boston|atlanta|philadelphia|buffalo|new jersey|denver|phoenix|toronto|london|dubai|dhaka|chittagong|sylhet|bangladesh)\b|(ঢাকা|চট্টগ্রাম|সিলেট|বাংলাদেশ|হিউস্টন|ডালাস|টেক্সাস|ডেট্রয়েট|মিশিগান|শিকাগো|লন্ডন|টরন্টো|বাফেলো|নিউ জার্সি)/;
 const uniq = <T,>(a: T[]) => [...new Set(a)];
 
+/** "evenings and weekends" means either one, not weekend evenings only. */
+export const isUnion = (t: string) => /(evenings?|nights?|mornings?|afternoons?) (and|or|plus|\+|&) (on |the )*week\s?ends?|week\s?ends? (and|or|plus|&) (evenings?|nights?|mornings?)|(সন্ধ্যা|সকাল|রাত)\S* (ও|আর|এবং) (সপ্তাহান্ত|ছুটির দিন)/.test(normal(t));
 export function readText(raw: string): Intake {
   const t = normal(raw);
   const clauses = t.replace(/(no|not have a|don't have a|without a) car/g, " ").split(/[.,;!?।\n]| but |কিন্তু|\bso\b/).map((c) => c.trim()).filter(Boolean);
@@ -87,7 +89,7 @@ export function readText(raw: string): Intake {
   const whoOk = who && !/pick up|drop|with my|and my|live with|school|নিয়ে|স্কুল/.test(t.slice(Math.max(0, who.index! - 12), who.index! + who[0].length + 12)) ? who[1] : null;
   const named = raw.match(/\b(?:my name is|I am|I'm)\s+([A-Z][a-z]{2,})\b/);
   return finish({ hours, target, vehicle, blocks: uniq(want).filter((b) => !avoid.includes(b)), avoid: uniq(avoid), days: uniq(days).filter((d) => !daysOff.includes(d)).sort(), daysOff: uniq(daysOff).sort(), platforms: uniq(platforms).filter((p) => !notPlatforms.includes(p)), notPlatforms: uniq(notPlatforms),
-    only: /\bonly\b|just use|শুধু|কেবল/.test(t) && platforms.length > 0, free, city, goal, missing: [], conflicts: uniq(want).filter((b) => avoid.includes(b)).map((b) => bi(`You both asked for and ruled out: ${BLOCKS[b].en}. We left it out.`, `আপনি "${BLOCKS[b].bn}" চেয়েছেন আবার বাদও দিয়েছেন। আমরা বাদ রেখেছি।`)), person: whoOk ?? named?.[1] ?? null, readBy: "rules", understood: false });
+    union: isUnion(t) && days.length > 0 && want.length > 0, only: /\bonly\b|just use|শুধু|কেবল/.test(t) && platforms.length > 0, free, city, goal, missing: [], conflicts: uniq(want).filter((b) => avoid.includes(b)).map((b) => bi(`You both asked for and ruled out: ${BLOCKS[b].en}. We left it out.`, `আপনি "${BLOCKS[b].bn}" চেয়েছেন আবার বাদও দিয়েছেন। আমরা বাদ রেখেছি।`)), person: whoOk ?? named?.[1] ?? null, readBy: "rules", understood: false });
 }
 
 /** Fill derived parts and check values. Used for both the rules and the model result. */
@@ -141,12 +143,11 @@ export function total(shifts: Shift[]) {
 export interface PlanInput { intake: Intake; needs: Needs; prefs: Preferences | null; perMile?: number }
 export function plan({ intake: i, needs, prefs, perMile }: PlanInput): PlanOption[] {
   const mem = prefs?.on ? prefs : null, reserve = prefs?.reserve ?? 0.05;
-  const days = (i.days.length ? i.days : [0, 1, 2, 3, 4, 5, 6]).filter((d) => !i.daysOff.includes(d));
-  const blocks = (i.blocks.length ? i.blocks : ALL_BLOCKS).filter((b) => !i.avoid.includes(b));
+  const all = [0, 1, 2, 3, 4, 5, 6], fits = (d: number, b: Block) => !i.daysOff.includes(d) && !i.avoid.includes(b) && (i.union ? i.days.includes(d) || i.blocks.includes(b) : (!i.days.length || i.days.includes(d)) && (!i.blocks.length || i.blocks.includes(b)));
   const cands: Cand[] = [];
   for (const slot of SLOTS) {
     if (!slot.vehicles.includes(needs.vehicle) || i.notPlatforms.includes(slot.platform) || (i.only && !i.platforms.includes(slot.platform))) continue;
-    for (const day of slot.days) if (days.includes(day) && blocks.includes(slot.block) && !i.free.some((f) => f.day === day && f.block === slot.block)) {
+    for (const day of slot.days) if (all.includes(day) && fits(day, slot.block) && !i.free.some((f) => f.day === day && f.block === slot.block)) {
       const perHour = realHour({ gross: slot.gross, miles: slot.mph, hours: 1, vehicle: needs.vehicle, reserve, perMile }).perHour;
       cands.push({ day, block: slot.block, slot, perHour, like: i.platforms.includes(slot.platform) || !!mem?.likes.includes(slot.platform) });
     }
@@ -158,8 +159,9 @@ export function plan({ intake: i, needs, prefs, perMile }: PlanInput): PlanOptio
     const out: Shift[] = []; let left = Math.round(want * 2) / 2;
     for (const c of [...cands].sort((a, b) => val(b) - val(a) || a.day - b.day || a.slot.id.localeCompare(b.slot.id))) {
       if (left < 1) break;
-      const same = out.filter((s) => s.day === c.day);
-      if (same.some((s) => s.block === c.block) || same.length >= (style === "calm" ? 1 : 2)) continue;
+      const same = out.filter((s) => s.day === c.day), used = uniq(out.map((s) => s.day));
+      if (!same.length && used.length >= (style === "calm" ? 5 : 6)) continue; // always at least one full day off
+      if (same.some((s) => s.block === c.block) || same.length >= (style === "calm" && want <= 20 ? 1 : 2)) continue;
       if (c.block === "night" && out.some((s) => s.day === (c.day + 1) % 7 && s.block === "morning")) continue;
       if (c.block === "morning" && out.some((s) => s.day === (c.day + 6) % 7 && s.block === "night")) continue;
       const h = Math.min(4, left); out.push(shiftOf(c, h, needs.vehicle, reserve, perMile)); left -= h;
@@ -195,7 +197,7 @@ export function plan({ intake: i, needs, prefs, perMile }: PlanInput): PlanOptio
     const reasons: Bi[] = [
       gap === null ? bi(`You keep about ${money(t.kept)} for ${t.hours} hours.`, `${t.hours} ঘণ্টায় প্রায় ${money(t.kept)} হাতে থাকে।`) : gap >= 0 ? bi(`Reaches your ${money(needs.target!)} goal with ${money(gap)} to spare.`, `${money(needs.target!)} লক্ষ্য পূরণ হয়, ${money(gap)} বেশি থাকে।`) : bi(`${money(-gap)} short of your ${money(needs.target!)} goal.`, `${money(needs.target!)} লক্ষ্য থেকে ${money(-gap)} কম।`),
       bi(`Best hours: ${topShift.platform}, ${topShift.zone}, ${DAYS[topShift.day].en} ${BLOCKS[topShift.block].en.toLowerCase()}. You keep ${money(topShift.kept / topShift.hours, 2)} an hour there.`, `সেরা সময়: ${topShift.platform}, ${topShift.zone}, ${DAYS[topShift.day].bn} ${BLOCKS[topShift.block].bn}। সেখানে ঘণ্টায় ${money(topShift.kept / topShift.hours, 2)} থাকে।`),
-      style === "calm" ? bi(`One shift a day, ${7 - nd} full ${7 - nd === 1 ? "day" : "days"} off.`, `দিনে একটি শিফট, ${7 - nd} দিন পুরো ছুটি।`) : style === "drive" ? bi(`Only ${Math.round(t.miles)} miles, so less fuel and wear.`, `মাত্র ${Math.round(t.miles)} মাইল, তাই তেল ও ক্ষয় কম।`) : style === "step" ? bi("Leaves 4 hours a week for training towards better pay.", "ভালো আয়ের জন্য সপ্তাহে ৪ ঘণ্টা প্রশিক্ষণের সময় থাকে।") : bi(`${7 - nd} full ${7 - nd === 1 ? "day" : "days"} off, ${Math.round(t.miles)} miles.`, `${7 - nd} দিন পুরো ছুটি, ${Math.round(t.miles)} মাইল।`),
+      style === "calm" ? bi(`${7 - nd} full days off and no late nights.`, `${7 - nd} দিন পুরো ছুটি, গভীর রাতে কাজ নেই।`) : style === "drive" ? bi(`Only ${Math.round(t.miles)} miles, so less fuel and wear.`, `মাত্র ${Math.round(t.miles)} মাইল, তাই তেল ও ক্ষয় কম।`) : style === "step" ? bi("Leaves 4 hours a week for training towards better pay.", "ভালো আয়ের জন্য সপ্তাহে ৪ ঘণ্টা প্রশিক্ষণের সময় থাকে।") : bi(`${7 - nd} full ${7 - nd === 1 ? "day" : "days"} off, ${Math.round(t.miles)} miles.`, `${7 - nd} দিন পুরো ছুটি, ${Math.round(t.miles)} মাইল।`),
     ];
     const confidence = away || i.missing.length >= 4 ? "low" : i.missing.length <= 1 && sure >= 0.72 ? "high" : "medium";
     const memory = bonus ? bi(`Applied because you chose "${STYLES[style].en}" before.`, `আগে "${STYLES[style].bn}" বেছেছিলেন, তাই যোগ করা হয়েছে।`) : liked ? bi(`Applied because you prefer ${mem!.likes.filter((p) => shifts.some((s) => s.platform === p)).join(", ")}.`, `আপনি ${mem!.likes.filter((p) => shifts.some((s) => s.platform === p)).join(", ")} পছন্দ করেন, তাই যোগ করা হয়েছে।`) : undefined;
@@ -235,7 +237,7 @@ export function recommend(raw: string, profile: UserProfile | null, prefs: Prefe
     { agent: "Listener", job: bi("Reads your words", "আপনার কথা পড়ে"), out: bi(`Found ${got} of 5 details`, `৫টির মধ্যে ${got}টি তথ্য পেয়েছে`), ms: 0, ok: intake.understood },
     { agent: "Librarian", job: bi("Finds matching records", "মিল থাকা তথ্য খোঁজে"), out: bi(`Used ${cites.length} records`, `${cites.length}টি তথ্য ব্যবহার করেছে`), ms: 0, ok: cites.length > 0 },
     { agent: "Planner", job: bi("Ranks weekly plans", "সাপ্তাহিক পরিকল্পনা সাজায়"), out: options.length ? bi(`Ranked ${options.length} plans`, `${options.length}টি পরিকল্পনা সাজিয়েছে`) : bi("No plan made", "কোনো পরিকল্পনা হয়নি"), ms: 0, ok: options.length > 0 },
-    { agent: "Safety Guard", job: bi("Checks rules and risks", "নিয়ম ও ঝুঁকি দেখে"), out: stop ? bi("Stopped this request", "অনুরোধ থামিয়েছে") : flags.length ? bi(`${flags.length} things to know`, `${flags.length}টি বিষয় জানার আছে`) : bi("No problems found", "সমস্যা নেই"), ms: 0, ok: !stop },
+    { agent: "Safety Guard", job: bi("Checks rules and risks", "নিয়ম ও ঝুঁকি দেখে"), out: stop ? bi("Stopped this request", "অনুরোধ থামিয়েছে") : flags.length ? bi(`${flags.length} ${flags.length === 1 ? "thing" : "things"} to know`, `${flags.length}টি বিষয় জানার আছে`) : bi("No problems found", "সমস্যা নেই"), ms: 0, ok: !stop },
   ];
   return { intake, options, flags, cites, steps, source: "rules" };
 }

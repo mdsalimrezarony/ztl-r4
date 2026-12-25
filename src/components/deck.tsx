@@ -1,0 +1,27 @@
+"use client";
+import { useEffect, useState } from "react";
+import { useStore } from "@/lib/store";
+import { realHour } from "@/lib/engine";
+import { Totem } from "./ui";
+export interface Slide { t: string; body: React.ReactNode; dark?: boolean }
+export const SignPreview = () => <Totem r={realHour({ gross: 35, miles: 28, hours: 1, vehicle: "car" })} />;
+export function Deck({ name, slides }: { name: string; slides: Slide[] }) {
+  const { L } = useStore(); const [n, setN] = useState(0); const last = slides.length - 1, s = slides[n];
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if ((e.target as HTMLElement).closest("input,textarea,select")) return; if (e.key === "ArrowRight" || e.key === "PageDown") setN((x) => Math.min(last, x + 1)); if (e.key === "ArrowLeft" || e.key === "PageUp") setN((x) => Math.max(0, x - 1)); };
+    window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k);
+  }, [last]);
+  return (
+    <section aria-roledescription="carousel" aria-label={name} className={`flex min-h-[calc(100dvh-3.5rem)] flex-col ${s.dark ? "on-dark bg-asphalt text-white" : "bg-white"}`}>
+      <h1 className="sr-only">{name}</h1>
+      <div key={n} className="rise mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-5 py-6 md:px-10" aria-live="polite"><h2 className="!text-[clamp(1.8rem,4.6vw,3.3rem)] !font-extrabold">{s.t}</h2><div className="mt-6 text-xl md:text-2xl">{s.body}</div></div>
+      <div className={`sticky bottom-0 ${s.dark ? "bg-asphalt" : "bg-white"}`}><div className="roadline" /><div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5">
+        <button type="button" onClick={() => setN(n - 1)} disabled={n === 0} className="min-h-12 rounded-lg border-2 border-current px-5 font-bold disabled:opacity-40">{L("Back", "আগের")}</button>
+        <p className="num font-bold">{n + 1} / {slides.length}<span className="hidden text-base font-normal sm:inline"> {L("(arrow keys work too)", "(তীর চিহ্নও চলে)")}</span></p>
+        <button type="button" onClick={() => setN(n + 1)} disabled={n === last} className="min-h-12 rounded-lg border-2 border-road bg-road px-5 font-bold text-asphalt disabled:opacity-40">{L("Next", "পরের")}</button></div></div>
+    </section>
+  );
+}
+export const Big = ({ n, children, src, href }: { n: string; children: React.ReactNode; src: string; href: string }) => <div><p className="digits text-7xl leading-none text-route md:text-8xl">{n}</p><p className="mt-2 text-xl">{children}</p><a href={href} target="_blank" rel="noreferrer" className="text-base underline">{src}</a></div>;
+export const Go = ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href} className="mt-6 inline-flex min-h-12 items-center rounded-lg border-2 border-road bg-road px-5 text-lg font-bold text-asphalt">{children}</a>;
+export const Steps = ({ items }: { items: [string, string][] }) => <ol className="grid gap-5 md:grid-cols-4">{items.map(([a, b], i) => <li key={a}><div className="roadline mb-2" /><b className="text-2xl">{i + 1}. {a}</b><p className="text-lg">{b}</p></li>)}</ol>;

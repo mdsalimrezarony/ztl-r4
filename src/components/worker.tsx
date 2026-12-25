@@ -31,7 +31,7 @@ export function Inbox({ role }: { role: Role }) {
   );
 }
 
-const taxDates = () => { const y = new Date().getFullYear(); return [[y, 0, 15], [y, 3, 15], [y, 5, 15], [y, 8, 15], [y + 1, 0, 15], [y + 1, 3, 15]].map(([a, b, c]) => new Date(a, b, c, 23)).filter((d) => d.getTime() > Date.now()).slice(0, 4); };
+const taxDates = () => { const y = new Date().getFullYear(); return [[y, 0, 15], [y, 3, 15], [y, 5, 15], [y, 8, 15], [y + 1, 0, 15], [y + 1, 3, 15], [y + 1, 5, 15], [y + 1, 8, 15]].map(([a, b, c]) => new Date(a, b, c, 23)).filter((d) => d.getTime() > Date.now()).slice(0, 4); };
 function ics(r: PlanRequest) {
   const o = r.rec.options.find((x) => x.id === r.chosen)!, mon = new Date(); mon.setDate(mon.getDate() + ((8 - mon.getDay()) % 7 || 7));
   const f = (day: number, h: number) => { const d = new Date(mon); d.setDate(d.getDate() + day); d.setHours(h, 0, 0); return `${dayStr(d).replace(/-/g, "")}T${String(d.getHours()).padStart(2, "0")}0000`; };
@@ -44,7 +44,7 @@ function Calendar() {
   const act = (id: string, to: "accepted" | "cancelled" | "done", en: string, bn: string) => { const r = run((d) => workerMove(d, id, to), { en, bn, undo: true }); setErr(r.error ? T(r.error) : ""); };
   const es = db.earnings.filter((e) => e.userId === db.userId), week = es.filter((e) => e.date > dayStr(new Date(Date.now() - 7 * 864e5))), done = week.reduce((a, e) => a + e.hours, 0), made = week.reduce((a, e) => a + realHour({ ...e, vehicle: me(db).vehicle }).kept, 0);
   return (
-    <div className="grid gap-8 lg:grid-cols-[1fr_20rem]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="space-y-6"><Err>{err}</Err>
         {ok.map((r) => { const p = r.rec.options.find((x) => x.id === r.chosen)!; return <section key={r.id} className="rounded-lg bg-keepbg p-4"><h2 className="text-xl">{L("Approved: ", "অনুমোদিত: ")}{T(p.name)}, {money(p.kept)}</h2>{r.coachNote && <p className="mt-1">{L("Coach:", "কোচ:")} {r.coachNote}</p>}{r.edited && <p className="font-bold">{L("Your coach changed some shifts. Look before you accept.", "কোচ কিছু শিফট বদলেছেন। নেওয়ার আগে দেখুন।")}</p>}<div className="my-3 bg-white p-2"><Week shifts={p.shifts} free={r.rec.intake.free} /></div><div className="flex flex-wrap gap-2"><Btn v="keep" onClick={() => act(r.id, "accepted", "Added to your calendar.", "ক্যালেন্ডারে যোগ হয়েছে।")}>{L("Add to my calendar", "ক্যালেন্ডারে যোগ করুন")}</Btn><Btn v="line" onClick={() => act(r.id, "cancelled", "Plan cancelled.", "পরিকল্পনা বাতিল।")}>{L("No thanks", "লাগবে না")}</Btn></div></section>; })}
         {live && o ? (
@@ -57,7 +57,7 @@ function Calendar() {
         ) : !ok.length && <section><h2>{L("Your calendar is empty", "আপনার ক্যালেন্ডার খালি")}</h2><p className="my-3">{L("Make a plan, send it to your coach, then add it here.", "পরিকল্পনা বানিয়ে কোচকে পাঠান, তারপর এখানে যোগ করুন।")}</p><LinkBtn href="/app?tab=plan">{L("Make a plan", "পরিকল্পনা বানান")}</LinkBtn></section>}
       </div>
       <aside className="space-y-6">
-        <section><h2 className="text-xl">{L("Tax payment dates", "কর দেওয়ার তারিখ")}</h2><ol className="mt-2 border-l-4 border-road pl-4">{taxDates().map((d) => <li key={d.toISOString()} className="py-1.5"><b>{d.toLocaleDateString(db.lang === "bn" ? "bn-BD" : "en-US", { month: "long", day: "numeric", year: "numeric" })}</b><br /><span className="text-mute">{L("in", "বাকি")} {Math.ceil((d.getTime() - Date.now()) / 864e5)} {L("days", "দিন")}</span></li>)}</ol><p className="mt-2 text-base text-mute">{L("If a date falls on a weekend or holiday, the IRS moves it to the next working day.", "ছুটির দিনে পড়লে IRS পরের কর্মদিবস ধরে।")}</p></section>
+        <section><h2 className="text-xl">{L("Tax payment dates", "কর দেওয়ার তারিখ")}</h2><ol className="mt-2 border-l-4 border-road pl-4">{taxDates().map((d) => <li key={d.toISOString()} className="py-1.5"><b>{d.toLocaleDateString(db.lang === "bn" ? "bn-BD" : "en-US", { month: "long", day: "numeric", year: "numeric" })}</b><br /><span className="text-mute">{L("in", "বাকি")} {Math.floor((d.getTime() - Date.now()) / 864e5)} {L("days", "দিন")}</span></li>)}</ol><p className="mt-2 text-base text-mute">{L("If a date falls on a weekend or holiday, the IRS moves it to the next working day.", "ছুটির দিনে পড়লে IRS পরের কর্মদিবস ধরে।")}</p></section>
         <section><h2 className="text-xl">{L("All plans", "সব পরিকল্পনা")}</h2><ul className="mt-2 divide-y divide-line">{mine.map((r) => <li key={r.id} className="flex items-center justify-between gap-2 py-2"><span>{r.id}<br /><span className="text-base text-mute">{new Date(r.createdAt).toLocaleDateString()}</span></span><span className="flex flex-col items-end gap-1"><Status s={r.status} />{r.status === "sent" && <button type="button" className="min-h-11 font-bold text-route underline" onClick={() => act(r.id, "cancelled", "Taken back. Your coach was told.", "ফিরিয়ে নেওয়া হয়েছে। কোচকে জানানো হয়েছে।")}>{L("Take back", "ফিরিয়ে নিন")}</button>}{r.status === "rejected" && r.coachNote && <span className="max-w-44 text-right text-base">{r.coachNote}</span>}</span></li>)}</ul></section>
       </aside>
     </div>
@@ -89,7 +89,7 @@ function Money() {
   const save = () => { const res = run((d) => addMoney(d, text, date), { en: "Saved. Your numbers are updated.", bn: "সংরক্ষিত। হিসাব নতুন হয়েছে।", undo: true }); if (res.error) setErr(T(res.error)); else { setErr(""); setText(""); } };
   return (
     <div className="space-y-10">
-      <div className="grid gap-8 lg:grid-cols-[1fr_22rem]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <section><h2>{L("Write today's money", "আজকের টাকা লিখুন")}</h2><p className="mb-2 text-mute">{L("One line is enough. We sort it into money in or money out.", "এক লাইনই যথেষ্ট। আয় না খরচ, আমরা আলাদা করি।")}</p>
           <form onSubmit={(e) => { e.preventDefault(); save(); }} className="grid gap-3 sm:grid-cols-[1fr_10rem_auto]">
             <div><label className="sr-only" htmlFor="log">{L("What came in or went out", "কী এলো বা গেল")}</label><input id="log" value={text} onChange={(e) => { setText(e.target.value); setErr(""); }} aria-invalid={!!err} aria-describedby="log-e" className={inputCls} placeholder={L("DoorDash 4 hours $92, 38 miles", "DoorDash ৪ ঘণ্টা ৯২ ডলার ৩৮ মাইল")} /></div>
@@ -159,7 +159,7 @@ function Messages() {
   const move = (id: string, to: "approved" | "sent", ok: [string, string]) => { const r = run((d) => moveDraft(d, id, to), { ...bi(...ok), undo: true }); setErrs({ ...errs, [id]: r.error ? T(r.error) : "" }); };
   const mine = db.drafts.filter((d) => d.userId === db.userId);
   return (
-    <div className="grid gap-8 lg:grid-cols-2">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-2">
       <section><h2>{L("Write a message", "মেসেজ লিখুন")}</h2><p className="mb-3 text-mute">{L("Tell us in your language. You get a polite letter. You read it before it goes.", "নিজের ভাষায় বলুন। ভদ্র একটি চিঠি পাবেন। যাওয়ার আগে আপনি পড়বেন।")}</p>
         <fieldset><legend className="mb-1 font-bold">{L("What is it about?", "কী নিয়ে?")}</legend><div className="grid grid-cols-2 gap-2">{(Object.keys(MK) as DraftKind[]).map((k) => <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)} className={`min-h-12 rounded-lg border-2 px-3 text-left font-bold ${kind === k ? "border-asphalt bg-asphalt text-white" : "border-line bg-white hover:border-asphalt"}`}>{L(...MK[k].t)}</button>)}</div></fieldset>
         <div className="mt-4"><Field label={L(...MK[kind].f)} error={err}>{(id, d) => <textarea id={id} aria-describedby={d} rows={3} className={inputCls} value={facts} onChange={(e) => { setFacts(e.target.value); setErr(""); }} placeholder={L(...MK[kind].ph)} />}</Field></div>

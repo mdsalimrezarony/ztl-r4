@@ -15,7 +15,7 @@ export interface KnowledgeRecord { id: string; topic: "tax" | "cost" | "safety" 
 export type Field = "hours" | "target" | "vehicle" | "blocks" | "days" | "avoid" | "platforms" | "city" | "goal" | "person";
 export interface Intake {
   hours: number | null; target: number | null; vehicle: Vehicle | null; blocks: Block[]; avoid: Block[]; days: number[]; daysOff: number[];
-  platforms: Platform[]; city: string | null; goal: "earn" | "rest" | "step"; notPlatforms: Platform[]; only: boolean; free: { day: number; block: Block }[]; missing: Field[]; conflicts: Bi[]; person: string | null; readBy: "rules" | "model"; understood: boolean;
+  platforms: Platform[]; city: string | null; goal: "earn" | "rest" | "step"; notPlatforms: Platform[]; only: boolean; union?: boolean; free: { day: number; block: Block }[]; missing: Field[]; conflicts: Bi[]; person: string | null; readBy: "rules" | "model"; understood: boolean;
 }
 export interface Shift { day: number; block: Block; hours: number; slotId: string; platform: Platform; zone: string; gross: number; miles: number; cost: number; tax: number; kept: number }
 export interface Factor { key: string; label: Bi; value: number; weight: number }

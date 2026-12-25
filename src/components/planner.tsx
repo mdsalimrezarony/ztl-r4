@@ -96,8 +96,8 @@ export function Planner() {
       {waiting && !sent && !rec && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-keepbg p-3"><p><b>{L("Your coach approved a plan.", "কোচ একটি পরিকল্পনা অনুমোদন করেছেন।")}</b> {waiting.coachNote}</p><Btn v="keep" onClick={() => run((d) => workerMove(d, waiting.id, "accepted"), { en: "Added to your calendar.", bn: "ক্যালেন্ডারে যোগ হয়েছে।", undo: true, href: "/app?tab=calendar" })}>{L("Add to my calendar", "ক্যালেন্ডারে যোগ করুন")}</Btn></div>
       )}
-      <div className="grid gap-6 lg:grid-cols-[1fr_19rem]">
-        <div>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
+        <div className="min-w-0">
           <label htmlFor="need" className="block text-xl font-bold">{L("What do you need this week?", "এই সপ্তাহে আপনার কী দরকার?")}</label>
           <p id="need-h" className="mb-2 text-mute">{L("Say your hours, your car or bike, good times, and how much money.", "কত ঘণ্টা, কী বাহন, কোন সময় ভালো আর কত টাকা দরকার বলুন।")}</p>
           <textarea ref={box} id="need" aria-describedby="need-h need-e" aria-invalid={!!err} rows={3} value={text} onChange={(e) => { setText(e.target.value); if (err) setErr(""); }} className={inputCls + " text-lg"} placeholder={L("Example: 20 hours, e-bike, evenings, $350", "যেমন: ২০ ঘণ্টা, ই-বাইক, সন্ধ্যায়, ৩৫০ ডলার")} />
@@ -154,8 +154,8 @@ export function Planner() {
             )}
             {pick && (
               <>
-                <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
-                  <fieldset><legend className="mb-3 text-2xl font-bold">{L("Your best weeks, ranked", "আপনার সেরা সপ্তাহ, ক্রমানুসারে")}</legend>
+                <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+                  <fieldset className="min-w-0"><legend className="mb-3 text-2xl font-bold">{L("Your best weeks, ranked", "আপনার সেরা সপ্তাহ, ক্রমানুসারে")}</legend>
                     {rec.explain && <p className="mb-3 border-l-4 border-route pl-3 text-lg">{rec.explain} <span className="text-sm text-mute">(Live AI model)</span></p>}
                     <div className="space-y-3">{rec.options.map((o, n) => { const on = o.id === chosen; return (
                       <div key={o.id} className={`rounded-lg border-2 bg-white ${on ? "border-asphalt" : "border-line"}`}>

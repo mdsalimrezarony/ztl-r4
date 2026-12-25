@@ -1,4 +1,4 @@
-import { bi, cleanModelIntake, mask, preCheck, readText, recommend } from "./engine";
+import { bi, cleanModelIntake, isUnion, mask, preCheck, readText, recommend } from "./engine";
 import type { AgentStep, Bi, Lang, Preferences, Recommendation, UserProfile } from "./types";
 
 async function ask(task: string, body: object): Promise<{ data?: Record<string, unknown>; reason?: string }> {
@@ -21,7 +21,7 @@ export async function runAgents(raw: string, profile: UserProfile | null, prefs:
   if (ai && !pre.some((f) => f.level === "block" || f.code === "inject")) {
     const r = await ask("read", { text: mask(raw) });
     const c = r.data ? cleanModelIntake(r.data) : null;
-    if (c) { model = true; given = { ...c, free: c.free.length ? c.free : local.free, conflicts: [...new Map([...c.conflicts, ...local.conflicts].map((x) => [x.en, x])).values()] }; } else fell = fallbackLine(r.reason);
+    if (c) { model = true; given = { ...c, union: isUnion(raw) && c.days.length > 0 && c.blocks.length > 0, free: c.free.length ? c.free : local.free, conflicts: [...new Map([...c.conflicts, ...local.conflicts].map((x) => [x.en, x])).values()] }; } else fell = fallbackLine(r.reason);
   }
   const rec = recommend(raw, profile, prefs, given);
   rec.source = model ? "model" : "rules"; rec.fellBack = fell;
