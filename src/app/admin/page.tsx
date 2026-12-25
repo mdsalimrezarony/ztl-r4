@@ -1,3 +1,8 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { CoachDesk } from "@/components/coach";
+import { H1 } from "@/components/h1";
+export const metadata: Metadata = { title: "Coach desk" };
 export default function Page() {
-  return <div className="mx-auto max-w-3xl px-4 py-12"><h1>Coach desk</h1><p className="mt-4 text-xl">Coaches check the plans that workers send, with the reasons and the records behind every ranking.</p></div>;
+  return <div className="mx-auto max-w-6xl px-4 pt-4"><H1 en="Coach desk" bn="কোচ ডেস্ক" small /><Suspense><CoachDesk /></Suspense></div>;
 }
