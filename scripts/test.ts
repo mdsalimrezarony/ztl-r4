@@ -1,5 +1,5 @@
-import { cleanModelIntake, findAlerts, mask, preCheck, readEarning, readText, realHour, recommend } from "../src/lib/engine";
-import { addMoney, decide, emptyDb, moveDraft, parseDb, seed, sendPlan, toCsv, workerMove } from "../src/lib/logic";
+import { bestHours, cleanModelIntake, findAlerts, mask, preCheck, readEarning, readText, realHour, recommend } from "../src/lib/engine";
+import { addMoney, decide, emptyDb, importMoney, moveDraft, parseDb, seed, sendPlan, toCsv, workerMove } from "../src/lib/logic";
 import { fairPay } from "../src/components/extras";
 import { KNOWLEDGE, SLOTS } from "../src/lib/data";
 let ok = 0, bad = 0; const t = (n: string, c: unknown) => { if (c) ok++; else { bad++; console.log("FAIL", n); } };
@@ -57,6 +57,9 @@ t("draft needs approval", moveDraft(s, "d1", "sent").error && !moveDraft(moveDra
 t("log text", readEarning("DoorDash 4 hours $92 38 miles tips $20").e?.gross === 112); t("log bn", readEarning("উবার ৪ ঘণ্টা ৯০ ডলার ৪০ মাইল").e?.miles === 40); t("expense", readEarning("gas $40").x?.kind === "fuel"); t("log errors", readEarning("DoorDash $90").error && readEarning("hi").error);
 t("future date", addMoney(s, "gas $40", "2999-01-01").error);
 t("alerts", findAlerts(s.earnings.filter((e) => e.userId === "u1"), s.expenses, "car").length >= 3);
+const im = importMoney(s, "date,app,hours,miles,pay\n2026-12-20,Uber,5,70,160\n2026-12-21,parking,,,12", "2026-12-25"); t("import csv", im.added === 2 && im.db.earnings[0].miles === 70 && im.db.earnings[0].date === "2026-12-20" && im.db.expenses[0].kind === "parking");
+t("import twice skips", importMoney(im.db, "2026-12-20 Uber 5 hours $160 70 miles", "2026-12-25").error); const ib = importMoney(s, "Uber 5 hours $160\nnonsense", "2026-12-25"); t("bad line saves nothing", ib.error?.en.startsWith("Line 2") && ib.db === s);
+const bh = bestHours("car", s.earnings.filter((e) => e.userId === "u1"), "car"); t("forecast learns", bh.learned > 5 && bh.cells.some((c) => c.factor !== 1) && bestHours("car", [], "car").cells.every((c) => c.factor === 1)); t("bike forecast has no rides", bestHours("ebike", [], "car").cells.every((c) => c.platform !== "Uber"));
 // data
 t("25+ records", s.requests.length + s.earnings.length + s.expenses.length >= 25); t("all statuses", new Set(s.requests.map((x) => x.status)).size === 8);
 t("export", toCsv([{ a: 'x,"y', b: "=1+a" }]).includes(`"x,""y",'=1+a`)); t("round trip", parseDb(JSON.stringify(s))?.requests.length === s.requests.length);

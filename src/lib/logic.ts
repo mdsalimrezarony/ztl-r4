@@ -1,4 +1,4 @@
-import { bi, mask, money, readEarning, recommend, total } from "./engine";
+import { bi, mask, money, readEarning, recommend, statementLines, total } from "./engine";
 import type { Bi, Db, Draft, Earning, Expense, Notice, Platform, PlanRequest, Preferences, Recommendation, RequestStatus, Role, Shift, UserProfile } from "./types";
 import { TRANSITIONS } from "./types";
 
@@ -146,4 +146,20 @@ export function toCsv(rows: Record<string, unknown>[]): string {
   if (!rows.length) return "";
   const cols = Object.keys(rows[0]), q = (v: unknown) => { let s = String(v ?? ""); if (/^[=+\-@]/.test(s) && isNaN(Number(s))) s = "'" + s; return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   return [cols.join(","), ...rows.map((r) => cols.map((c) => q(r[c])).join(","))].join("\n");
+}
+
+/** Import many lines at once. If one line is wrong nothing is saved, and the message names the line. Records already in the log are skipped. */
+export function importMoney(db: Db, raw: string, today: string): Result & { added?: number; skipped?: number } {
+  const rows = statementLines(raw); if (!rows.length) return { db, error: bi("Paste at least one line, or choose a file.", "অন্তত একটি লাইন দিন, অথবা ফাইল বাছুন।") };
+  if (rows.length > 200) return { db, error: bi("Please import 200 lines or fewer at a time.", "একবারে ২০০ লাইনের বেশি নয়।") };
+  let d = db, added = 0, skipped = 0;
+  for (const [i, r] of rows.entries()) {
+    const x = addMoney(d, r.text, r.date ?? today);
+    if (x.error) return { db, error: bi(`Line ${i + 1}: ${x.error.en} Nothing was saved yet.`, `লাইন ${i + 1}: ${x.error.bn} এখনো কিছু সংরক্ষণ হয়নি।`) };
+    const e = x.db.earnings.find((y) => y.id === x.id), o = x.db.expenses.find((y) => y.id === x.id);
+    if ((e && d.earnings.some((y) => y.userId === e.userId && y.date === e.date && y.platform === e.platform && y.gross === e.gross && y.hours === e.hours)) || (o && d.expenses.some((y) => y.userId === o.userId && y.date === o.date && y.kind === o.kind && y.amount === o.amount))) { skipped++; continue; }
+    d = { ...x.db, audit: d.audit }; added++;
+  }
+  if (!added) return { db, error: bi("All these lines are already in your log. Nothing was added.", "এই সব লাইন আগেই আছে। কিছু যোগ হয়নি।") };
+  return { db: log(d, nameOf(db, db.userId), "worker", "Imported statement", `${added} records`, "Worker's own file or text", "none", `${added} added, ${skipped} already there`), added, skipped };
 }

@@ -43,6 +43,8 @@ export const FEATURES: [string, string, string, string, string][] = [
   ["SHOULD", "Alerts for low pay, missing miles, double entries, high costs", "Underpaid shifts", "/app?tab=money", "Working"],
   ["SHOULD", "What-if sliders that rank again", "Fuel prices and hours change", "/app", "Working"],
   ["SHOULD", "CSV and JSON export, printable report", "Papers for a tax preparer", "/data", "Working"],
+  ["CAN", "Best-hours forecast that learns from your own log", "Bad hours and empty miles", "/app?tab=best", "Working"],
+  ["CAN", "Import a statement by paste or CSV file", "Typing every shift takes time", "/app?tab=money", "Working"],
   ["CAN", "Check an offer: good, close or low, with the fair price", "Seconds to decide on an offer", "/app?tab=offer", "Working"],
   ["CAN", "Rent, bills and money sent home, counted in hours", "Goals without a number of hours", "/app?tab=money", "Working"],
   ["CAN", "Read a plan aloud", "Reading is slow", "/app", "Needs a voice on the device"],
@@ -61,7 +63,8 @@ export const LOG = [
   ["First model is slow", "The second model starts after 0.6 seconds and the first valid answer wins, inside the 8-second limit."],
   ["\"Evenings and weekends\"", "Read as either one, not only weekend evenings."],
   ["Database or browser storage?", "Browser only. It is honest for a demo and keeps private money data off our server."],
-  ["Platform connections", "Not built. Uber, Lyft and others do not offer this demo a data link, so workers log one line by hand."],
+  ["Platform connections", "Not built. Uber, Lyft and others do not offer this demo a data link, so workers log one line or import a statement file."],
+  ["How does the best-hours forecast learn?", "Each app's sample pay moves towards the worker's own average. Two shifts move it a little, twenty a lot, never more than 30%."],
   ["When does memory apply?", "Only when the words fit the profile. Another person, city or vehicle gets a plan without the demo worker's habits."],
 ];
 export const LIMITS = [

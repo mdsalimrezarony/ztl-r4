@@ -293,3 +293,36 @@ export function findAlerts(es: Earning[], xs: Expense[], vehicle: Vehicle): Aler
   for (const x of xs) { const rest = xs.filter((y) => y.kind === x.kind && y.id !== x.id); if (rest.length >= 2) { const avg = rest.reduce((a, y) => a + y.amount, 0) / rest.length; if (x.amount > avg * 2) out.push({ id: "exp-" + x.id, level: "note", tab: "money", title: bi(`High ${x.kind} cost on ${x.date}`, `বেশি খরচ (${x.kind}), ${x.date}`), why: bi(`${money(x.amount)} is more than double your usual ${money(avg)}.`, `${money(x.amount)} আপনার সাধারণ ${money(avg)} এর দ্বিগুণের বেশি।`) }); } }
   return out;
 }
+
+/* ---------- Best-hours forecast: samples, adjusted by the worker's own log ---------- */
+export interface HourCell { day: number; block: Block; slotId: string; platform: Platform; zone: string; kept: number; app: number; sure: number; factor: number }
+export function bestHours(vehicle: Vehicle, log: Earning[], logVehicle: Vehicle, reserve = 0.05): { cells: HourCell[]; learned: number } {
+  const usable = vehicle === logVehicle ? log.filter((e) => e.hours > 0) : [];
+  const factor = Object.fromEntries(PLATFORMS.map((p) => {
+    const mine = usable.filter((e) => e.platform === p), slots = SLOTS.filter((s) => s.platform === p && s.vehicles.includes(vehicle));
+    if (mine.length < 2 || !slots.length) return [p, 1];
+    const own = mine.reduce((a, e) => a + e.gross, 0) / mine.reduce((a, e) => a + e.hours, 0), sample = slots.reduce((a, s) => a + s.gross, 0) / slots.length;
+    const trust = mine.length / (mine.length + 5); // two shifts move it a little, twenty move it a lot
+    return [p, r2(Math.min(1.3, Math.max(0.7, 1 + (own / sample - 1) * trust)))];
+  })) as Record<Platform, number>;
+  const cells: HourCell[] = [];
+  for (let day = 0; day < 7; day++) for (const block of ALL_BLOCKS) {
+    const best = SLOTS.filter((s) => s.block === block && s.days.includes(day) && s.vehicles.includes(vehicle)).map((s) => { const app = s.gross * factor[s.platform]; return { day, block, slotId: s.id, platform: s.platform, zone: s.zone, app: r2(app), kept: realHour({ gross: app, miles: s.mph, hours: 1, vehicle, reserve }).kept, sure: s.sure, factor: factor[s.platform] }; }).sort((a, b) => b.kept - a.kept)[0];
+    if (best) cells.push(best);
+  }
+  return { cells, learned: usable.length };
+}
+
+/** Turn a pasted or uploaded statement into one line per record. Accepts plain lines or a CSV with a heading row. */
+export function statementLines(raw: string): { text: string; date?: string }[] {
+  const lines = raw.replace(/^\uFEFF/, "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (!lines.length) return [];
+  const head = lines[0].toLowerCase().split(",").map((x) => x.trim().replace(/"/g, "")), at = (re: RegExp) => head.findIndex((h) => re.test(h));
+  const c = { d: at(/date|day/), a: at(/app|platform|type|category|what/), h: at(/hour/), m: at(/mile/), p: at(/pay|amount|earn|total|gross/), t: at(/^tips?$/) };
+  const iso = (x?: string) => { if (!x) return undefined; const a = x.match(/(\d{4}-\d{2}-\d{2})/)?.[1]; if (a) return a; const u = x.match(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/); return u ? `${u[3]}-${u[1].padStart(2, "0")}-${u[2].padStart(2, "0")}` : undefined; };
+  if (head.length >= 3 && c.a >= 0 && c.p >= 0) return lines.slice(1).map((l) => {
+    const v = (l.match(/("([^"]*)"|[^,]*)(,|$)/g) ?? []).map((x) => x.replace(/,$/, "").replace(/^"|"$/g, "").trim()), g = (i: number) => (i >= 0 ? v[i] ?? "" : "");
+    return { date: iso(g(c.d)), text: `${g(c.a)}${g(c.h) && Number(g(c.h)) ? ` ${g(c.h)} hours` : ""} $${g(c.p).replace(/[$,]/g, "")}${g(c.m) && Number(g(c.m)) ? ` ${g(c.m)} miles` : ""}${g(c.t) && Number(g(c.t)) ? ` tips $${g(c.t)}` : ""}` };
+  });
+  return lines.map((l) => { const date = iso(l); return { date, text: l.replace(/\d{4}-\d{2}-\d{2}|\b\d{1,2}\/\d{1,2}\/\d{4}\b/, "").replace(/^[\s,:-]+/, "") }; });
+}

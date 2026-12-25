@@ -4,9 +4,10 @@ import { useState } from "react";
 import { DAYS, PATHS, PLATFORMS, VEHICLES } from "@/lib/data";
 import { bi, findAlerts, mask, money, realHour } from "@/lib/engine";
 import { draftWithModel } from "@/lib/agents";
-import { addMoney, dayStr, log, me, moveDraft, prefsOf, removeMoney, uid, workerMove } from "@/lib/logic";
+import { addMoney, dayStr, importMoney, log, me, moveDraft, prefsOf, removeMoney, uid, workerMove } from "@/lib/logic";
 import { useStore } from "@/lib/store";
 import type { Block, Draft, DraftKind, Earning, Expense, PlanRequest, Role } from "@/lib/types";
+import { BestHours } from "./besthours";
 import { MonthHours, OfferCheck } from "./extras";
 import { Planner } from "./planner";
 import { Btn, Calc, Err, Field, LinkBtn, ShiftList, Source, Status, Tabs, Totem, Week, download, inputCls } from "./ui";
@@ -16,8 +17,8 @@ export function WorkerApp() {
   const wait = db.requests.filter((r) => r.userId === db.userId && r.status === "approved").length;
   return (
     <>
-      <Tabs base="/app" now={tab} tabs={[["plan", L("Plan", "পরিকল্পনা")], ["calendar", L("Calendar", "ক্যালেন্ডার"), wait], ["offer", L("Check an offer", "অফার যাচাই")], ["money", L("Money and tax", "টাকা ও কর")], ["step", L("Earn more", "আয় বাড়ান")], ["messages", L("Messages", "মেসেজ")], ["inbox", L("Notices", "খবর"), unread("worker")], ["memory", L("My choices", "আমার পছন্দ")]]} />
-      <div className="pt-5">{tab === "calendar" ? <Calendar /> : tab === "offer" ? <OfferCheck key={db.userId} /> : tab === "money" ? <Money /> : tab === "step" ? <StepUp /> : tab === "messages" ? <Messages /> : tab === "inbox" ? <Inbox role="worker" /> : tab === "memory" ? <Memory /> : <Planner />}</div>
+      <Tabs base="/app" now={tab} tabs={[["plan", L("Plan", "পরিকল্পনা")], ["calendar", L("Calendar", "ক্যালেন্ডার"), wait], ["best", L("Best hours", "সেরা সময়")], ["offer", L("Check an offer", "অফার যাচাই")], ["money", L("Money and tax", "টাকা ও কর")], ["step", L("Earn more", "আয় বাড়ান")], ["messages", L("Messages", "মেসেজ")], ["inbox", L("Notices", "খবর"), unread("worker")], ["memory", L("My choices", "আমার পছন্দ")]]} />
+      <div className="pt-5">{tab === "calendar" ? <Calendar /> : tab === "best" ? <BestHours key={db.userId} /> : tab === "offer" ? <OfferCheck key={db.userId} /> : tab === "money" ? <Money /> : tab === "step" ? <StepUp /> : tab === "messages" ? <Messages /> : tab === "inbox" ? <Inbox role="worker" /> : tab === "memory" ? <Memory /> : <Planner />}</div>
     </>
   );
 }
@@ -79,7 +80,8 @@ export function AppBars({ es, vehicle }: { es: Earning[]; vehicle: keyof typeof 
 }
 function Money() {
   const { db, L, T, run, lang } = { ...useStore(), lang: useStore().db.lang }; const u = me(db), pf = prefsOf(db);
-  const [text, setText] = useState(""), [date, setDate] = useState(() => dayStr(new Date())), [err, setErr] = useState(""), [q, setQ] = useState(""), [kind, setKind] = useState("all"), [days, setDays] = useState(30), [calc, setCalc] = useState(false);
+  const [text, setText] = useState(""), [date, setDate] = useState(() => dayStr(new Date())), [err, setErr] = useState(""), [q, setQ] = useState(""), [kind, setKind] = useState("all"), [days, setDays] = useState(30), [calc, setCalc] = useState(false), [many, setMany] = useState(false), [bulk, setBulk] = useState(""), [bulkErr, setBulkErr] = useState("");
+  const bring = () => { const res = run((d) => importMoney(d, bulk, dayStr(new Date())), { en: "Statement added. Your numbers are updated.", bn: "স্টেটমেন্ট যোগ হয়েছে। হিসাব নতুন হয়েছে।", undo: true }); if (res.error) setBulkErr(T(res.error)); else { setBulkErr(""); setBulk(""); setMany(false); } };
   const es = db.earnings.filter((e) => e.userId === db.userId), xs = db.expenses.filter((e) => e.userId === db.userId);
   const since = dayStr(new Date(Date.now() - days * 864e5)), E = es.filter((e) => e.date >= since), sum = (k: "gross" | "miles" | "hours") => E.reduce((a, e) => a + e[k], 0);
   const extra = xs.filter((x) => x.deductible && x.date >= since).reduce((a, x) => a + x.amount, 0);
@@ -98,6 +100,9 @@ function Money() {
             <Btn type="submit">{L("Save", "সংরক্ষণ")}</Btn></form>
           <Err id="log-e">{err}</Err>
           <div className="mt-2 flex flex-wrap gap-2">{[L("DoorDash 4 hours $92 38 miles tips $20", "DoorDash ৪ ঘণ্টা ৯২ ডলার ৩৮ মাইল"), L("Gas $40", "তেল ৪০ ডলার")].map((x) => <button key={x} type="button" onClick={() => setText(x)} className="min-h-11 rounded-full border-2 border-line bg-white px-3 hover:border-asphalt">{x}</button>)}</div>
+          <button type="button" aria-expanded={many} onClick={() => setMany(!many)} className="mt-1 min-h-11 font-bold text-route underline">{L("Add a whole statement at once", "পুরো স্টেটমেন্ট একবারে যোগ করুন")}</button>
+          {many && <div className="rise mt-1 border-l-4 border-road pl-4"><Field label={L("Paste lines, or choose a file", "লাইন পেস্ট করুন, বা ফাইল বাছুন")} hint={L("A CSV with columns like date, app, hours, miles, pay works too. The file stays in this browser.", "date, app, hours, miles, pay কলামের CSV-ও চলে। ফাইল এই ব্রাউজারেই থাকে।")} error={bulkErr}>{(id, d) => <textarea id={id} aria-describedby={d} aria-invalid={!!bulkErr} rows={4} className={inputCls + " num"} value={bulk} onChange={(e) => { setBulk(e.target.value); setBulkErr(""); }} placeholder={"2026-12-20 Uber 5 hours $160 70 miles\n2026-12-20 parking $12"} />}</Field>
+            <div className="mt-2 flex flex-wrap items-center gap-2"><Btn onClick={bring}>{L("Add all lines", "সব লাইন যোগ করুন")}</Btn><label className="inline-flex min-h-12 cursor-pointer items-center rounded-lg border-2 border-asphalt bg-white px-4 font-bold focus-within:outline-3 focus-within:outline-route">{L("Choose a file", "ফাইল বাছুন")}<input type="file" accept=".csv,.txt,text/csv,text/plain" className="sr-only" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (!file) return; if (file.size > 200000) { setBulkErr(L("This file is too large. Use one under 200 KB.", "ফাইল বেশি বড়। ২০০ KB-এর কম দিন।")); return; } file.text().then((x) => { setBulk(x); setBulkErr(""); }, () => setBulkErr(L("We could not read this file.", "ফাইল পড়া যায়নি।"))); }} /></label><Btn v="quiet" onClick={() => { setBulk("date,app,hours,miles,pay\n2026-12-20,Uber,5,70,160\n2026-12-21,DoorDash,4,26,94\n2026-12-21,parking,,,12"); setBulkErr(""); }}>{L("Use a sample", "নমুনা দিন")}</Btn></div></div>}
           <h3 className="mb-2 mt-6 text-xl">{L("Which app really pays you best?", "কোন অ্যাপে আসলে বেশি থাকে?")}</h3><AppBars es={E} vehicle={u.vehicle} />
         </section>
         <div><Totem small title={L(`Your last ${days} days, per hour`, `গত ${days} দিন, প্রতি ঘণ্টায়`)} r={E.length ? r : realHour({ gross: 0, miles: 0, hours: 1, vehicle: u.vehicle })} />

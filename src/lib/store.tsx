@@ -40,7 +40,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const before = cur.current, r = fn(before);
         if (r.error) return r;
         put(r.db);
-        if (ok) say({ en: ok.en, bn: ok.bn, href: ok.href, undo: ok.undo ? () => { const last = cur.current; put(log({ ...before, lang: last.lang, audit: last.audit }, me(before).name, "worker", "Undid last step", r.id ?? "", "Pressed Undo", "changed", "restored")); } : undefined });
+        if (ok) say({ en: ok.en, bn: ok.bn, href: ok.href, undo: ok.undo ? () => { const last = cur.current; put(log({ ...before, lang: last.lang, audit: last.audit }, r.db.audit[0]?.who ?? me(before).name, r.db.audit[0]?.role ?? "worker", "Undid last step", r.id ?? "", "Pressed Undo", "changed", "restored")); } : undefined });
         return r;
       },
       reset: () => { const lang = cur.current.lang; put({ ...seed(), lang }); setNotice(null); say({ en: "Demo data is back to the start.", bn: "ডেমো তথ্য আবার শুরুর অবস্থায়।" }); },
