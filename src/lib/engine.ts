@@ -28,6 +28,7 @@ const LATIN_BN: [RegExp, string][] = [[/\b(ghonta|ghanta|ghonto)\b/g, "hours"], 
 const isLatinBn = (t: string) => /\b(amar|ami|ache|achhe|korte|parbo|parbe|lagbe|chai|ghonta|ghanta|shokal|shondha|kaj)\b/.test(t);
 const NUM: Record<string, string> = { five: "5", six: "6", eight: "8", ten: "10", twelve: "12", fifteen: "15", twenty: "20", thirty: "30", forty: "40", fifty: "50" };
 const wordNumbers = (t: string) => t.replace(/\b(five|six|eight|ten|twelve|fifteen|twenty|thirty|forty|fifty)\b/g, (w) => NUM[w]).replace(/(\d+)\s*(?:-|–|to|থেকে)\s*(\d+)(?=\s*(?:hours?|hrs?|h\b|ঘণ্টা|ঘন্টা))/g, "$2");
+const FREE_DAY = /off (from )?(my |the )?(job|work|other)|(have|only have) .{0,30}\boff\b/;
 /** People without a working car must never get a car plan. */
 export const lacksCar = (raw: string) => /\bno car\b|(not have|don't have|dont have|don't own|without) (a |my )?car|sold my car|car (is |was |got )?(broken|totaled|totalled|dead|stolen)|car (is )?in the (shop|garage)|car broke|গাড়ি (নেই|নাই|নষ্ট)/.test(normal(raw));
 export const hasScooter = (raw: string) => /\b(scooter|moped|motor ?bike|motor ?cycle|vespa)s?\b|স্কুটার|স্কুটি|মোটরসাইকেল|মোটর সাইকেল/.test(normal(raw));
@@ -69,7 +70,7 @@ export function readText(raw: string): Intake {
     else RE_DAY.forEach((re, i) => re.test(c) && found.push(i));
     if (/week\s?ends?|সপ্তাহান্ত|ছুটির দিন/.test(c)) found.push(5, 6);
     if (/week\s?days?\b|কর্মদিবস/.test(c)) found.push(0, 1, 2, 3, 4);
-    const freeDay = /off (from )?(my |the )?(job|work|other)|(have|only have) .{0,30}\boff\b/.test(c); // "Saturday off from my job" means free to drive
+    const freeDay = FREE_DAY.test(c); // "Saturday off from my job" means free to drive
     (neg && !freeDay && !/no nights?|not at night/.test(c) ? daysOff : days).push(...found);
     for (const p of PLATFORMS) if (RE_PLAT[p].test(c)) (/deactivat|banned|blocked|not |no |don't|বন্ধ|ছাড়া/.test(c) ? notPlatforms : platforms).push(p);
   }
@@ -254,7 +255,12 @@ export function postCheck(i: Intake, needs: Needs, options: PlanOption[]): Flag[
 }
 
 /** Text rules that hold for the live model's reading too. */
-function noCarFix(raw: string, i: Intake): Intake {
+function noCarFix(raw: string, i0: Intake): Intake {
+  const sure = readText(raw);
+  // "Saturday off from my job" means free to drive, whatever the model thought.
+  const i = FREE_DAY.test(normal(raw)) && sure.days.length ? finish({ ...i0, days: sure.days, daysOff: sure.daysOff }) : i0;
+  // The model may not invent a bike for someone who only said they have no car.
+  if (lacksCar(raw) && sure.vehicle === "foot") return finish({ ...i, vehicle: "foot" });
   if (hasScooter(raw) && (!i.vehicle || i.vehicle === "bike")) return finish({ ...i, vehicle: "ebike" });
   return lacksCar(raw) && (!i.vehicle || i.vehicle === "car" || i.vehicle === "hybrid") ? finish({ ...i, vehicle: "foot" }) : i;
 }

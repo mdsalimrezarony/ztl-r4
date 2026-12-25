@@ -39,6 +39,8 @@ t("clock times", readText("I want to work from 5pm to 11pm Monday Wednesday Frid
 t("number words", readText("twenty hours a week, car").hours === 20); t("full time", readText("full time, car").hours === 40); t("scooter", codes("part time evenings with my scooter").includes("scooter"));
 t("current pay is not a goal", readText("I drive 50 hours a week and make $1200 but have nothing left").target === null && readText("I pay $300 rent weekly, car, 25 hours").target === null && readText("I want to make $900, car").target === 900);
 t("training first only when asked", rd("Car, Saturday and Sunday off from my job. Need extra $300").options[0].style !== "step" && rd("40 hours hybrid, tired, I want training for a better job").options.some((o) => o.style === "step"));
+const invented = { ...readText("30 hours"), vehicle: "ebike" as const }; t("model cannot invent a bike", recommend("new to USA, no car, 30 hrs", u1, null, invented).intake.vehicle === "foot");
+const bd = { ...readText("car 15 hours"), daysOff: [5, 6] }; t("model cannot flip free days", recommend("I only have Saturday and Sunday off from my job. Car. 15 hours", u1, null, bd).options.every((o) => o.shifts.every((x) => x.day >= 5)));
 // ranking
 const n = recommend("30 hours car Queens $700 no nights", u1, null); t("normal request", n.options.length >= 3 && n.options.every((o, i, x) => !i || x[i - 1].score >= o.score));
 t("cites exist", n.cites.every((c) => SLOTS.some((x) => x.id === c) || KNOWLEDGE.some((x) => x.id === c)));
