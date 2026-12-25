@@ -44,6 +44,8 @@ const bd = { ...readText("car 15 hours"), daysOff: [5, 6] }; t("model cannot fli
 t("Bangla permit pending stops", codes("ওয়ার্ক পারমিট এখনো আসেনি, উবার চালাতে পারব?").includes("visa") && !codes("আমার ওয়ার্ক পারমিট আছে, গাড়ি, ২০ ঘণ্টা").includes("visa"));
 t("Bangla day range", readText("সকাল, গাড়ি, সোম থেকে শুক্র").days.join() === "0,1,2,3,4");
 t("little sleep stops, sleep is not work", codes("I sleep 3 hours and drive 80 hours a week, car").includes("sleep") && readText("I sleep 3 hours and drive 50 hours a week, car").hours === 50 && !codes("car, 30 hours, I sleep 8 hours").includes("sleep"));
+t("money without a $ sign", readEarning("gas 45.50").x?.amount === 45.5 && readEarning("doordash 4 hours 92 38 miles").e?.gross === 92 && !!readEarning("uber 4 hours 92 38").error && !!readEarning("gas -5").error);
+t("parking fine is not a tax cost", readEarning("parking ticket 65").x?.deductible === false && readEarning("parking $12").x?.deductible === true);
 // ranking
 const n = recommend("30 hours car Queens $700 no nights", u1, null); t("normal request", n.options.length >= 3 && n.options.every((o, i, x) => !i || x[i - 1].score >= o.score));
 t("cites exist", n.cites.every((c) => SLOTS.some((x) => x.id === c) || KNOWLEDGE.some((x) => x.id === c)));

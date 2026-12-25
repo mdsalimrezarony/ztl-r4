@@ -313,12 +313,14 @@ export function readEarning(raw: string): { e?: Omit<Earning, "id" | "date" | "u
   const hours = Number(t.match(/(\d+(?:\.\d+)?)\s*(?:hours?|hrs?|h\b|ঘণ্টা|ঘন্টা)/)?.[1] ?? NaN), miles = Number(t.match(/(\d+(?:\.\d+)?)\s*(?:miles?|mi\b|মাইল)/)?.[1] ?? NaN);
   const tips = Number(t.match(/(?:tips?|টিপস?)\s*\$?\s*(\d+(?:\.\d+)?)/)?.[1] ?? 0);
   const noTip = t.replace(/(?:tips?|টিপস?)\s*\$?\s*\d+(?:\.\d+)?/, "");
-  const cash = Number((noTip.match(/\$\s*(\d[\d,]*(?:\.\d+)?)/)?.[1] ?? noTip.match(/(\d[\d,]*(?:\.\d+)?)\s*(?:dollars?|ডলার)/)?.[1] ?? "NaN").replace(/,/g, ""));
+  // No $ sign: use the one number that is not hours or miles. Two such numbers stay unclear, so we ask.
+  const left = noTip.replace(/\d+(?:\.\d+)?\s*(?:hours?|hrs?|h\b|ঘণ্টা|ঘন্টা|miles?|mi\b|মাইল)/g, " ").match(/-?\d[\d,]*(?:\.\d+)?/g) ?? [];
+  const cash = Number((noTip.match(/\$\s*(\d[\d,]*(?:\.\d+)?)/)?.[1] ?? noTip.match(/(\d[\d,]*(?:\.\d+)?)\s*(?:dollars?|ডলার)/)?.[1] ?? (left.length === 1 ? left[0] : "NaN")).replace(/,/g, ""));
   if (!Number.isFinite(cash) || cash <= 0) return { error: bi("Add the amount with a $ sign, for example $92.", "$ চিহ্নসহ টাকার পরিমাণ লিখুন, যেমন $92।") };
   if (!platform) {
     const kind: Expense["kind"] | null = /gas|fuel|petrol|charg|তেল|গ্যাস/.test(t) ? "fuel" : /repair|tire|tyre|oil|brake|mechanic|মেরামত|টায়ার/.test(t) ? "repair" : /phone|data plan|ফোন/.test(t) ? "phone" : /park|toll|পার্কিং|টোল/.test(t) ? "parking" : /insur|বীমা/.test(t) ? "insurance" : /food|lunch|coffee|meal|খাবার/.test(t) ? "food" : null;
     if (!kind) return { error: bi("Name the app (like DoorDash) for money in, or the cost (like gas) for money out.", "আয়ের জন্য অ্যাপের নাম (যেমন DoorDash), খরচের জন্য ধরন (যেমন তেল) লিখুন।") };
-    return { x: { kind, amount: cash, note: raw.trim().slice(0, 80), deductible: kind === "phone" || kind === "parking" } };
+    return { x: { kind, amount: cash, note: raw.trim().slice(0, 80), deductible: kind === "phone" || (kind === "parking" && !/ticket|fine|জরিমানা/.test(t)) } };
   }
   if (!Number.isFinite(hours) || hours <= 0 || hours > 18) return { error: bi("Add the hours you worked, between 0 and 18. Example: 4 hours.", "কত ঘণ্টা কাজ করেছেন লিখুন, ০ থেকে ১৮। যেমন: ৪ ঘণ্টা।") };
   return { e: { platform, hours, miles: Number.isFinite(miles) ? miles : 0, gross: cash + tips, tips } };
