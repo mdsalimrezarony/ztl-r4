@@ -62,6 +62,7 @@ export const LOG = [
   ["\"Evenings and weekends\"", "Read as either one, not only weekend evenings."],
   ["Database or browser storage?", "Browser only. It is honest for a demo and keeps private money data off our server."],
   ["Platform connections", "Not built. Uber, Lyft and others do not offer this demo a data link, so workers log one line by hand."],
+  ["When does memory apply?", "Only when the words fit the profile. Another person, city or vehicle gets a plan without the demo worker's habits."],
 ];
 export const LIMITS = [
   "Pay figures, people and job paths are made up. They show the method, not the market.",
@@ -74,4 +75,6 @@ export const LIMITS = [
 ];
 export const CYCLES: { at: string; s: [number, number, number, number]; weak: string; did: string }[] = [
   { at: "11:15", s: [80, 72, 84, 30], weak: "Phone planner wider than the screen; \"evenings and weekends\" misread; calmer week had no day off; live AI timed out; document pages missing.", did: "Fixed the layout, the reading rule and the rest rule. Ran both models side by side. Wrote the document pages." },
+  { at: "11:21", s: [84, 80, 86, 80], weak: "Plans sat below the notes on a phone; Bangla chart labels collided; no help for a live offer; pay not linked to rent or money sent home; no way to say \"I have no TLC licence\".", did: "Page now moves to the best plan. Added offer check, month in hours, read aloud and a no-licence button." },
+  { at: "11:22", s: [88, 82, 86, 82], weak: "Tested as four other people: \"nights ok\" read as only nights; demo memory changed a Houston visitor's plan; New York note shown for Houston.", did: "Fixed each one and added four checks so they stay fixed." },
 ];

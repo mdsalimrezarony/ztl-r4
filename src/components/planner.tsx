@@ -2,7 +2,7 @@
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { BLOCKS, DAYS, PLATFORMS, VEHICLES } from "@/lib/data";
-import { MAX_TEXT, money, plan, postCheck, realHour, resolve } from "@/lib/engine";
+import { MAX_TEXT, money, plan, postCheck, realHour, resolve, sameSituation } from "@/lib/engine";
 import { explain, runAgents } from "@/lib/agents";
 import { log, me, prefsOf, sendPlan, workerMove } from "@/lib/logic";
 import { useStore } from "@/lib/store";
@@ -15,6 +15,7 @@ export const EXAMPLES = [
   { en: "My wife has an e-bike and 15 hours. Only DoorDash, evenings, in Astoria. She wants $300.", bn: "আমার স্ত্রী ই-বাইকে ১৫ ঘণ্টা কাজ করবেন। শুধু DoorDash, সন্ধ্যায়, অ্যাস্টোরিয়ায়। ৩০০ ডলার চান।", tEn: "My wife, e-bike", tBn: "স্ত্রী, ই-বাইক" },
   { en: "I drive a hybrid 40 hours in Queens and I am tired. I want to learn for a better job. $850.", bn: "আমি কুইন্সে হাইব্রিড গাড়ি ৪০ ঘণ্টা চালাই, ক্লান্ত। ভালো চাকরির জন্য প্রশিক্ষণ নিতে চাই। ৮৫০ ডলার দরকার।", tEn: "Tired, want better work", tBn: "ক্লান্ত, ভালো কাজ চাই" },
 ];
+const BN_WHO: Record<string, string> = { wife: "স্ত্রী", husband: "স্বামী", brother: "ভাই", sister: "বোন", father: "বাবা", mother: "মা", friend: "বন্ধু", son: "ছেলে", daughter: "মেয়ে", cousin: "আত্মীয়" };
 type Speech = { lang: string; onresult: (e: { results: { 0: { transcript: string } }[] }) => void; onend: () => void; onerror: () => void; start: () => void };
 
 export function OwnSituation({ done }: { done: () => void }) {
@@ -48,7 +49,7 @@ export function Planner() {
   const q = useSearchParams(), user = me(db), prefs = prefsOf(db);
   const [err, setErr] = useState(""), [busy, setBusy] = useState(0), [steps, setSteps] = useState<AgentStep[]>([]), [rec, setRec] = useState<Recommendation | null>(null), [ranFor, setRanFor] = useState("");
   const [chosen, setChosen] = useState(""), [sent, setSent] = useState<string | null>(null), [own, setOwn] = useState(false), [listening, setListening] = useState(false), [askedText, setAskedText] = useState("");
-  const [sim, setSim] = useState<{ hours: number; target: number; vehicle: Vehicle; cents: number } | null>(null), [base, setBase] = useState("");
+  const [mine, setMine] = useState(true), [sim, setSim] = useState<{ hours: number; target: number; vehicle: Vehicle; cents: number } | null>(null), [base, setBase] = useState("");
   const out = useRef<HTMLDivElement>(null), box = useRef<HTMLTextAreaElement>(null), started = useRef(false);
   const text = db.draftText, setText = (s: string) => set((d) => ({ ...d, draftText: s }));
   const wantExample = q.get("example");
@@ -66,7 +67,7 @@ export function Planner() {
     setErr(""); setRec(null); setSent(null); setSteps([]); setBusy(1);
     setTimeout(() => out.current?.scrollIntoView({ block: "start" }), 50);
     const r = await runAgents(text, user, prefs, db.aiOn, (s, n) => { setSteps(s); setBusy(n + 1); });
-    const n = resolve(r.intake, user);
+    const n = resolve(r.intake, user); setMine(sameSituation(r.intake, user));
     setSim({ hours: n.hours, target: n.target ?? 0, vehicle: n.vehicle, cents: Math.round(VEHICLES[n.vehicle].perMile * 100) }); setBase(r.options[0]?.id ?? ""); setAskedText(text); setRanFor(user.id);
     setRec(r); setChosen(r.options[0]?.id ?? ""); setBusy(0);
     setTimeout(() => document.getElementById(r.options.length ? "best" : "answer")?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }), 80);
@@ -75,7 +76,7 @@ export function Planner() {
   const change = (p: Partial<NonNullable<typeof sim>>) => {
     if (!rec || !sim) return; const s = { ...sim, ...p }; if (p.vehicle) s.cents = Math.round(VEHICLES[p.vehicle].perMile * 100); setSim(s);
     const needs = { ...resolve(rec.intake, user), hours: s.hours, target: s.target || null, vehicle: s.vehicle };
-    const options = plan({ intake: rec.intake, needs, prefs, perMile: s.cents / 100 });
+    const options = plan({ intake: rec.intake, needs, prefs: mine ? prefs : null, perMile: s.cents / 100 });
     const pre = rec.flags.filter((f) => ["private", "inject"].includes(f.code));
     setRec({ ...rec, options, explain: undefined, flags: [...pre, ...postCheck({ ...rec.intake, conflicts: [] }, needs, options)] });
     if (!options.some((o) => o.id === chosen)) setChosen(options[0]?.id ?? "");
@@ -83,7 +84,7 @@ export function Planner() {
   const noTlc = () => {
     if (!rec || !sim) return;
     const intake = { ...rec.intake, notPlatforms: [...new Set([...rec.intake.notPlatforms, "Uber" as const, "Lyft" as const])], platforms: rec.intake.platforms.filter((p) => p !== "Uber" && p !== "Lyft") };
-    const needs = { ...resolve(intake, user), hours: sim.hours, target: sim.target || null, vehicle: sim.vehicle }, options = plan({ intake, needs, prefs, perMile: sim.cents / 100 });
+    const needs = { ...resolve(intake, user), hours: sim.hours, target: sim.target || null, vehicle: sim.vehicle }, options = plan({ intake, needs, prefs: mine ? prefs : null, perMile: sim.cents / 100 });
     if (!options.length) { setErr(L("No plan fits without Uber and Lyft. Add another time of day and try again.", "Uber ও Lyft ছাড়া কোনো পরিকল্পনা মেলেনি। আরেকটি সময় যোগ করে আবার চেষ্টা করুন।")); return; }
     setErr(""); setRec({ ...rec, intake, options, explain: undefined, flags: [...rec.flags.filter((f) => !["tlc", "short"].includes(f.code)), ...postCheck({ ...intake, conflicts: [] }, needs, options).filter((f) => f.code === "short")] }); setChosen(options[0].id); setBase(options[0].id);
   };
@@ -149,7 +150,7 @@ export function Planner() {
             <div className="flex flex-wrap items-center gap-2"><Source s={rec.source} />{rec.fellBack && <span role="status">{T(rec.fellBack)}</span>}</div>
             {rec.flags.filter((f) => f.level !== "info" || !pick).map((f) => <div key={f.code + f.text.en} role={f.level === "block" ? "alert" : undefined} className={`border-l-8 p-4 ${f.level === "block" ? "border-brake bg-brakebg text-lg" : f.level === "warn" ? "border-road bg-warnbg" : "border-route bg-routebg"}`}><p><b>{f.level === "block" ? L("We stopped here to keep you safe. ", "আপনার নিরাপত্তার জন্য থামিয়েছি। ") : ""}</b>{T(f.text)}{f.cite ? ` (${f.cite})` : ""}</p></div>)}
             {!stop && rec.intake.understood && needs && (
-              <details className="border-y border-line py-1"><summary className="min-h-11 py-2"><b>{L("We understood", "আমরা বুঝেছি")}:</b> {rec.intake.person ? L(`plan for ${rec.intake.person}, `, `${rec.intake.person}-এর জন্য, `) : ""}{T(VEHICLES[sim!.vehicle])}, {sim!.hours} {L("hours", "ঘণ্টা")}{sim!.target ? `, ${money(sim!.target)}` : ""}</summary>
+              <details className="border-y border-line py-1"><summary className="min-h-11 py-2"><b>{L("We understood", "আমরা বুঝেছি")}:</b> {rec.intake.person ? L(`plan for ${rec.intake.person}, `, `${BN_WHO[rec.intake.person.toLowerCase()] ?? rec.intake.person}-এর জন্য, `) : ""}{T(VEHICLES[sim!.vehicle])}, {sim!.hours} {L("hours", "ঘণ্টা")}{sim!.target ? `, ${money(sim!.target)}` : ""}</summary>
                 <ul className="grid gap-x-6 gap-y-1 pb-3 sm:grid-cols-2">
                   <li><b>{L("Hours", "ঘণ্টা")}:</b> {needs.hours} ({from[needs.from.hours]})</li>
                   <li><b>{L("Money goal", "টাকার লক্ষ্য")}:</b> {needs.target ? `${money(needs.target)} (${from[needs.from.target]})` : L("Not said", "বলা হয়নি")}</li>
@@ -178,7 +179,7 @@ export function Planner() {
                       </div>); })}</div>
                   </fieldset>
                   <div className="space-y-6">
-                    <Totem small title={L("This plan, per hour", "এই পরিকল্পনা, প্রতি ঘণ্টায়")} r={{ ...realHour({ gross: pick.gross, miles: pick.miles, hours: pick.hours, vehicle: sim!.vehicle, perMile: sim!.cents / 100, reserve: prefs.reserve }) }} />
+                    <Totem small title={L("This plan, per hour", "এই পরিকল্পনা, প্রতি ঘণ্টায়")} r={{ ...realHour({ gross: pick.gross, miles: pick.miles, hours: pick.hours, vehicle: sim!.vehicle, perMile: sim!.cents / 100, reserve: mine ? prefs.reserve : 0.05 }) }} />
                     <div className="rounded-lg bg-[#e3eaed] p-4"><h3>{L("What if things change?", "কিছু বদলালে কী হবে?")}</h3>
                       <div className="mt-2 space-y-3">
                         <Field label={`${L("Hours", "ঘণ্টা")}: ${sim!.hours}`}>{(id) => <input id={id} type="range" min={4} max={60} step={1} value={sim!.hours} onChange={(e) => change({ hours: +e.target.value })} className="h-11 w-full accent-[#17212b]" />}</Field>

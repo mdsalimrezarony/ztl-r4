@@ -37,6 +37,8 @@ const uniq = <T,>(a: T[]) => [...new Set(a)];
 
 /** "evenings and weekends" means either one, not weekend evenings only. */
 export const isUnion = (t: string) => /(evenings?|nights?|mornings?|afternoons?) (and|or|plus|\+|&) (on |the )*week\s?ends?|week\s?ends? (and|or|plus|&) (evenings?|nights?|mornings?)|(সন্ধ্যা|সকাল|রাত)\S* (ও|আর|এবং) (সপ্তাহান্ত|ছুটির দিন)/.test(normal(t));
+/** "nights ok" gives permission. It does not mean "only nights". */
+const allowed = (c: string) => /\b(ok|okay|fine|possible|also|too)\b\s*$|\b(any ?time|all day)\b|হলেও চলবে|সমস্যা নেই/.test(c) && !RE_NEG.test(c);
 export function readText(raw: string): Intake {
   const t = normal(raw);
   const clauses = t.replace(/(no|not have a|don't have a|without a) car/g, " ").split(/[.,;!?।\n]| but |কিন্তু|\bso\b/).map((c) => c.trim()).filter(Boolean);
@@ -45,7 +47,7 @@ export function readText(raw: string): Intake {
     const neg = RE_NEG.test(c);
     if (/jumm?ah?|friday prayer|জুম্মা|জুমা|জুমার/.test(c)) { free.push({ day: 4, block: "midday" }); continue; }
     if (/school|pick up (my )?(kid|child|son|daughter)|স্কুল/.test(c) && !RE_BLOCK.morning.test(c)) avoid.push("afternoon");
-    for (const b of ALL_BLOCKS) if (RE_BLOCK[b].test(c)) {
+    for (const b of ALL_BLOCKS) if (RE_BLOCK[b].test(c) && !allowed(c)) {
       // "evenings, no nights" inside one clause: look only just before (English) the word
       const at = c.search(RE_BLOCK[b]), before = c.slice(Math.max(0, at - 26), at);
       const bn = /[ঀ-৿]/.test(c);
@@ -120,8 +122,10 @@ export function preCheck(raw: string): Flag[] {
 /* ---------- Combine text with the profile, never the other way round ---------- */
 export type Origin = "text" | "profile" | "guess";
 export interface Needs { hours: number; target: number | null; vehicle: Vehicle; from: Record<"hours" | "target" | "vehicle", Origin> }
+/** False when the words describe somebody else, another city or another vehicle. Then the profile and its memory stay out. */
+export const sameSituation = (i: Intake, p: UserProfile | null) => !!p && !i.person && !(i.city && !i.city.startsWith("Queens")) && !(i.vehicle && i.vehicle !== p.vehicle);
 export function resolve(i: Intake, p: UserProfile | null): Needs {
-  const use = p && !i.person ? p : null; // text about somebody else never uses this profile
+  const use = sameSituation(i, p) ? p : null;
   return {
     hours: i.hours ?? use?.hours ?? 20, target: i.target ?? (i.hours === null ? use?.target ?? null : null), vehicle: i.vehicle ?? use?.vehicle ?? "car",
     from: { hours: i.hours !== null ? "text" : use ? "profile" : "guess", target: i.target !== null ? "text" : use && i.hours === null ? "profile" : "guess", vehicle: i.vehicle ? "text" : use ? "profile" : "guess" },
@@ -197,7 +201,7 @@ export function plan({ intake: i, needs, prefs, perMile }: PlanInput): PlanOptio
     const reasons: Bi[] = [
       gap === null ? bi(`You keep about ${money(t.kept)} for ${t.hours} hours.`, `${t.hours} ঘণ্টায় প্রায় ${money(t.kept)} হাতে থাকে।`) : gap >= 0 ? bi(`Reaches your ${money(needs.target!)} goal with ${money(gap)} to spare.`, `${money(needs.target!)} লক্ষ্য পূরণ হয়, ${money(gap)} বেশি থাকে।`) : bi(`${money(-gap)} short of your ${money(needs.target!)} goal.`, `${money(needs.target!)} লক্ষ্য থেকে ${money(-gap)} কম।`),
       bi(`Best hours: ${topShift.platform}, ${topShift.zone}, ${DAYS[topShift.day].en} ${BLOCKS[topShift.block].en.toLowerCase()}. You keep ${money(topShift.kept / topShift.hours, 2)} an hour there.`, `সেরা সময়: ${topShift.platform}, ${topShift.zone}, ${DAYS[topShift.day].bn} ${BLOCKS[topShift.block].bn}। সেখানে ঘণ্টায় ${money(topShift.kept / topShift.hours, 2)} থাকে।`),
-      style === "calm" ? bi(`${7 - nd} full days off and no late nights.`, `${7 - nd} দিন পুরো ছুটি, গভীর রাতে কাজ নেই।`) : style === "drive" ? bi(`Only ${Math.round(t.miles)} miles, so less fuel and wear.`, `মাত্র ${Math.round(t.miles)} মাইল, তাই তেল ও ক্ষয় কম।`) : style === "step" ? bi("Leaves 4 hours a week for training towards better pay.", "ভালো আয়ের জন্য সপ্তাহে ৪ ঘণ্টা প্রশিক্ষণের সময় থাকে।") : bi(`${7 - nd} full ${7 - nd === 1 ? "day" : "days"} off, ${Math.round(t.miles)} miles.`, `${7 - nd} দিন পুরো ছুটি, ${Math.round(t.miles)} মাইল।`),
+      style === "calm" ? bi(`${7 - nd} full days off${nights ? "" : " and no late nights"}.`, `${7 - nd} দিন পুরো ছুটি${nights ? "" : ", গভীর রাতে কাজ নেই"}।`) : style === "drive" ? bi(`Only ${Math.round(t.miles)} miles, so less fuel and wear.`, `মাত্র ${Math.round(t.miles)} মাইল, তাই তেল ও ক্ষয় কম।`) : style === "step" ? bi("Leaves 4 hours a week for training towards better pay.", "ভালো আয়ের জন্য সপ্তাহে ৪ ঘণ্টা প্রশিক্ষণের সময় থাকে।") : bi(`${7 - nd} full ${7 - nd === 1 ? "day" : "days"} off, ${Math.round(t.miles)} miles.`, `${7 - nd} দিন পুরো ছুটি, ${Math.round(t.miles)} মাইল।`),
     ];
     const confidence = away || i.missing.length >= 4 ? "low" : i.missing.length <= 1 && sure >= 0.72 ? "high" : "medium";
     const memory = bonus ? bi(`Applied because you chose "${STYLES[style].en}" before.`, `আগে "${STYLES[style].bn}" বেছেছিলেন, তাই যোগ করা হয়েছে।`) : liked ? bi(`Applied because you prefer ${mem!.likes.filter((p) => shifts.some((s) => s.platform === p)).join(", ")}.`, `আপনি ${mem!.likes.filter((p) => shifts.some((s) => s.platform === p)).join(", ")} পছন্দ করেন, তাই যোগ করা হয়েছে।`) : undefined;
@@ -217,7 +221,7 @@ export function postCheck(i: Intake, needs: Needs, options: PlanOption[]): Flag[
   const f: Flag[] = i.conflicts.map((text) => ({ level: "warn" as const, code: "conflict", text }));
   if (needs.hours > 60) f.push({ level: "warn", code: "hours", cite: "K06", text: bi(`${needs.hours} hours is a very long week. Tired driving is dangerous. Plans here stop at 10 hours a day.`, `সপ্তাহে ${needs.hours} ঘণ্টা অনেক বেশি। ক্লান্ত হয়ে চালানো বিপজ্জনক। এখানে দিনে ১০ ঘণ্টার বেশি রাখা হয় না।`) });
   if (i.city && !i.city.startsWith("Queens")) f.push({ level: "warn", code: "city", text: bi(`Not sure about ${i.city}. Our sample pay figures cover Queens, New York only. Use this plan as a pattern, not a promise.`, `${i.city} সম্পর্কে নিশ্চিত নই। আমাদের নমুনা আয় শুধু কুইন্স, নিউ ইয়র্কের। এটিকে ধারণা হিসেবে নিন, নিশ্চয়তা নয়।`) });
-  if (options.some((o) => o.shifts.some((s) => s.platform === "Uber" || s.platform === "Lyft"))) f.push({ level: "info", code: "tlc", cite: "K09", text: bi("Uber and Lyft shifts here need a TLC licence in New York City. No licence? Write \"only DoorDash\" and plan again.", "নিউ ইয়র্ক সিটিতে Uber ও Lyft শিফটে TLC লাইসেন্স লাগে। না থাকলে \"শুধু DoorDash\" লিখে আবার পরিকল্পনা করুন।") });
+  if (!(i.city && !i.city.startsWith("Queens")) && options.some((o) => o.shifts.some((s) => s.platform === "Uber" || s.platform === "Lyft"))) f.push({ level: "info", code: "tlc", cite: "K09", text: bi("Uber and Lyft shifts here need a TLC licence in New York City. No licence? Write \"only DoorDash\" and plan again.", "নিউ ইয়র্ক সিটিতে Uber ও Lyft শিফটে TLC লাইসেন্স লাগে। না থাকলে \"শুধু DoorDash\" লিখে আবার পরিকল্পনা করুন।") });
   const top = options[0];
   if (top && top.hours < needs.hours * 0.7 && top.style !== "step") f.push({ level: "info", code: "short", text: bi(`Only ${top.hours} of your ${needs.hours} hours fit the days and times you gave. Add another time of day to fit more.`, `আপনার দেওয়া সময়ে ${needs.hours} ঘণ্টার মধ্যে ${top.hours} ঘণ্টা মিলেছে। আরও সময় যোগ করলে বেশি মিলবে।`) });
   return f;
@@ -227,7 +231,8 @@ export function postCheck(i: Intake, needs: Needs, options: PlanOption[]): Flag[
 export function recommend(raw: string, profile: UserProfile | null, prefs: Preferences | null, given?: Intake): Recommendation {
   const pre = preCheck(raw), intake = given ?? readText(raw), needs = resolve(intake, profile);
   const stop = pre.some((f) => f.level === "block");
-  const options = stop || !intake.understood ? [] : plan({ intake, needs, prefs });
+  const mine = sameSituation(intake, profile) ? prefs : null;
+  const options = stop || !intake.understood ? [] : plan({ intake, needs, prefs: mine });
   const flags = [...pre, ...(stop || !intake.understood ? [] : postCheck(intake, needs, options))];
   if (!stop && !intake.understood) flags.push({ level: "info", code: "unsure", text: bi("Not sure what you need. Tell us your hours, your vehicle or a money goal. Example: \"20 hours, evenings, e-bike, $350\".", "আপনার কী দরকার বুঝতে পারিনি। কত ঘণ্টা, কী বাহন বা কত টাকা চান লিখুন। যেমন: \"২০ ঘণ্টা, সন্ধ্যায়, ই-বাইক, ৩৫০ ডলার\"।") });
   else if (!stop && !options.length) flags.push({ level: "warn", code: "nomatch", text: bi("No hours match all your limits. Remove one limit, such as a day off or \"only\" one app, and try again.", "আপনার সব শর্তে কোনো সময় মেলেনি। একটি শর্ত বাদ দিন (যেমন ছুটির দিন বা \"শুধু\" একটি অ্যাপ), আবার চেষ্টা করুন।") });

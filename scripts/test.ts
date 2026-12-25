@@ -21,6 +21,10 @@ const w = recommend("My wife has 15 hours", u1, null); t("persona never override
 t("banned app", !recommend("Deactivated from Uber, 20 hours car", u1, null).options.some((o) => o.shifts.some((x) => x.platform === "Uber")));
 t("only app", recommend("only DoorDash 20 hours e-bike", u1, null).options.every((o) => o.shifts.every((x) => x.platform === "DoorDash")));
 t("away city unsure", recommend("20 hours, car, Houston, $400, evenings", u1, null).options[0].confidence === "low");
+t("nights ok is not nights only", readText("sedan, 45 hours, nights ok").blocks.length === 0);
+const hx = recommend("I live in Houston, sedan, 45 hours, nights ok, want $1200", u1, s.prefs.u1); t("other city: no memory, no NYC note, enough hours", hx.options.every((o) => !o.memory) && !hx.flags.some((f) => f.code === "tlc") && hx.options[0].hours >= 38);
+t("other person: no memory", recommend("My wife has an e-bike, 15 hours", u1, s.prefs.u1).options.every((o) => !o.memory));
+t("no false no-night claim", recommend("only nights, car, 12 hours", u1, null).options.every((o) => !o.reasons[2].en.includes("no late nights")));
 // ranking
 const n = recommend("30 hours car Queens $700 no nights", u1, null); t("normal request", n.options.length >= 3 && n.options.every((o, i, x) => !i || x[i - 1].score >= o.score));
 t("cites exist", n.cites.every((c) => SLOTS.some((x) => x.id === c) || KNOWLEDGE.some((x) => x.id === c)));
