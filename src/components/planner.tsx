@@ -7,6 +7,7 @@ import { explain, runAgents } from "@/lib/agents";
 import { log, me, prefsOf, sendPlan, workerMove } from "@/lib/logic";
 import { useStore } from "@/lib/store";
 import type { AgentStep, Recommendation, Vehicle } from "@/lib/types";
+import { ReadAloud } from "./extras";
 import { Btn, Err, Field, LinkBtn, Source, Status, Totem, Week, Why, inputCls } from "./ui";
 
 export const EXAMPLES = [
@@ -68,6 +69,7 @@ export function Planner() {
     const n = resolve(r.intake, user);
     setSim({ hours: n.hours, target: n.target ?? 0, vehicle: n.vehicle, cents: Math.round(VEHICLES[n.vehicle].perMile * 100) }); setBase(r.options[0]?.id ?? ""); setAskedText(text); setRanFor(user.id);
     setRec(r); setChosen(r.options[0]?.id ?? ""); setBusy(0);
+    setTimeout(() => document.getElementById(r.options.length ? "best" : "answer")?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }), 80);
     if (r.source === "model" && r.options.length > 1) { const e = await explain(r, db.lang); if (e) setRec((x) => (x && x.intake === r.intake ? { ...x, explain: e } : x)); }
   };
   const change = (p: Partial<NonNullable<typeof sim>>) => {
@@ -77,6 +79,13 @@ export function Planner() {
     const pre = rec.flags.filter((f) => ["private", "inject"].includes(f.code));
     setRec({ ...rec, options, explain: undefined, flags: [...pre, ...postCheck({ ...rec.intake, conflicts: [] }, needs, options)] });
     if (!options.some((o) => o.id === chosen)) setChosen(options[0]?.id ?? "");
+  };
+  const noTlc = () => {
+    if (!rec || !sim) return;
+    const intake = { ...rec.intake, notPlatforms: [...new Set([...rec.intake.notPlatforms, "Uber" as const, "Lyft" as const])], platforms: rec.intake.platforms.filter((p) => p !== "Uber" && p !== "Lyft") };
+    const needs = { ...resolve(intake, user), hours: sim.hours, target: sim.target || null, vehicle: sim.vehicle }, options = plan({ intake, needs, prefs, perMile: sim.cents / 100 });
+    if (!options.length) { setErr(L("No plan fits without Uber and Lyft. Add another time of day and try again.", "Uber ও Lyft ছাড়া কোনো পরিকল্পনা মেলেনি। আরেকটি সময় যোগ করে আবার চেষ্টা করুন।")); return; }
+    setErr(""); setRec({ ...rec, intake, options, explain: undefined, flags: [...rec.flags.filter((f) => !["tlc", "short"].includes(f.code)), ...postCheck({ ...intake, conflicts: [] }, needs, options).filter((f) => f.code === "short")] }); setChosen(options[0].id); setBase(options[0].id);
   };
   const speak = () => {
     const w = window as unknown as Record<string, new () => Speech>; const S = w.SpeechRecognition ?? w.webkitSpeechRecognition;
@@ -136,9 +145,9 @@ export function Planner() {
           </div>
         )}
         {rec && !sent && (
-          <div className="rise mt-6 space-y-6">
+          <div id="answer" className="rise mt-6 scroll-mt-32 space-y-6">
             <div className="flex flex-wrap items-center gap-2"><Source s={rec.source} />{rec.fellBack && <span role="status">{T(rec.fellBack)}</span>}</div>
-            {rec.flags.map((f) => <div key={f.code + f.text.en} role={f.level === "block" ? "alert" : undefined} className={`border-l-8 p-4 ${f.level === "block" ? "border-brake bg-brakebg text-lg" : f.level === "warn" ? "border-road bg-warnbg" : "border-route bg-routebg"}`}><p><b>{f.level === "block" ? L("We stopped here to keep you safe. ", "আপনার নিরাপত্তার জন্য থামিয়েছি। ") : ""}</b>{T(f.text)}{f.cite ? ` (${f.cite})` : ""}</p></div>)}
+            {rec.flags.filter((f) => f.level !== "info" || !pick).map((f) => <div key={f.code + f.text.en} role={f.level === "block" ? "alert" : undefined} className={`border-l-8 p-4 ${f.level === "block" ? "border-brake bg-brakebg text-lg" : f.level === "warn" ? "border-road bg-warnbg" : "border-route bg-routebg"}`}><p><b>{f.level === "block" ? L("We stopped here to keep you safe. ", "আপনার নিরাপত্তার জন্য থামিয়েছি। ") : ""}</b>{T(f.text)}{f.cite ? ` (${f.cite})` : ""}</p></div>)}
             {!stop && rec.intake.understood && needs && (
               <details className="border-y border-line py-1"><summary className="min-h-11 py-2"><b>{L("We understood", "আমরা বুঝেছি")}:</b> {rec.intake.person ? L(`plan for ${rec.intake.person}, `, `${rec.intake.person}-এর জন্য, `) : ""}{T(VEHICLES[sim!.vehicle])}, {sim!.hours} {L("hours", "ঘণ্টা")}{sim!.target ? `, ${money(sim!.target)}` : ""}</summary>
                 <ul className="grid gap-x-6 gap-y-1 pb-3 sm:grid-cols-2">
@@ -155,7 +164,8 @@ export function Planner() {
             {pick && (
               <>
                 <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-                  <fieldset className="min-w-0"><legend className="mb-3 text-2xl font-bold">{L("Your best weeks, ranked", "আপনার সেরা সপ্তাহ, ক্রমানুসারে")}</legend>
+                  <fieldset id="best" className="min-w-0 scroll-mt-28"><legend className="mb-3 text-2xl font-bold">{L("Your best weeks, ranked", "আপনার সেরা সপ্তাহ, ক্রমানুসারে")}</legend>
+                    {rec.flags.some((f) => f.code === "tlc") && <div className="mb-3 flex flex-wrap items-center gap-x-3 bg-routebg px-3 py-1"><p className="flex-1 basis-64">{L("Uber and Lyft need a TLC licence in New York City (K09).", "নিউ ইয়র্ক সিটিতে Uber ও Lyft-এ TLC লাইসেন্স লাগে (K09)।")}</p><button type="button" className="min-h-11 text-left font-bold text-route underline" onClick={noTlc}>{L("I have no TLC licence", "আমার TLC লাইসেন্স নেই")}</button></div>}
                     {rec.explain && <p className="mb-3 border-l-4 border-route pl-3 text-lg">{rec.explain} <span className="text-sm text-mute">(Live AI model)</span></p>}
                     <div className="space-y-3">{rec.options.map((o, n) => { const on = o.id === chosen; return (
                       <div key={o.id} className={`rounded-lg border-2 bg-white ${on ? "border-asphalt" : "border-line"}`}>
@@ -164,7 +174,7 @@ export function Planner() {
                             <span className="flex flex-wrap justify-between gap-x-4 text-mute"><span>{o.hours} {L("hours", "ঘণ্টা")}, {money(o.realHour, 2)} {L("kept an hour", "প্রতি ঘণ্টায় থাকে")}</span><span>{L("match", "মিল")} {o.score}/100</span></span>
                             <span className="mt-1 block">{T(o.reasons[0])} {T(o.reasons[2])}</span>
                             {o.memory && <span className="mt-1 block text-route">{T(o.memory)}</span>}</span></label>
-                        {on && <div className="px-4 pb-3"><Week shifts={o.shifts} free={rec.intake.free} /><p className="mt-2">{T(o.reasons[1])}</p><Why o={o} /></div>}
+                        {on && <div className="px-4 pb-3"><Week shifts={o.shifts} free={rec.intake.free} /><p className="my-2">{T(o.reasons[1])}</p><ReadAloud text={`${T(o.name)}. ${o.reasons.map(T).join(" ")}`} /><Why o={o} /></div>}
                       </div>); })}</div>
                   </fieldset>
                   <div className="space-y-6">
@@ -182,6 +192,7 @@ export function Planner() {
                 </div>
               </>
             )}
+            {rec.flags.filter((f) => f.level === "info" && f.code !== "tlc" && !!pick).map((f) => <div key={f.code + f.text.en} role={f.level === "block" ? "alert" : undefined} className={`border-l-8 p-4 ${f.level === "block" ? "border-brake bg-brakebg text-lg" : f.level === "warn" ? "border-road bg-warnbg" : "border-route bg-routebg"}`}><p><b>{f.level === "block" ? L("We stopped here to keep you safe. ", "আপনার নিরাপত্তার জন্য থামিয়েছি। ") : ""}</b>{T(f.text)}{f.cite ? ` (${f.cite})` : ""}</p></div>)}
             {(pick || stop) && (
               <div className="fixed inset-x-0 bottom-0 z-30 border-t-4 border-road bg-white"><div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5">
                 <p className="min-w-0 flex-1 leading-tight">{stop ? L("A person can help with this.", "এ বিষয়ে একজন মানুষ সাহায্য করতে পারেন।") : <><b>{T(pick!.name)}</b>, {money(pick!.kept)}<span className="hidden text-mute sm:inline"> {L("A person checks it before anything changes.", "কিছু বদলানোর আগে একজন মানুষ দেখবেন।")}</span></>}</p>

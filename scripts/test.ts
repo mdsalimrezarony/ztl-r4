@@ -1,5 +1,6 @@
 import { cleanModelIntake, findAlerts, mask, preCheck, readEarning, readText, realHour, recommend } from "../src/lib/engine";
 import { addMoney, decide, emptyDb, moveDraft, parseDb, seed, sendPlan, toCsv, workerMove } from "../src/lib/logic";
+import { fairPay } from "../src/components/extras";
 import { KNOWLEDGE, SLOTS } from "../src/lib/data";
 let ok = 0, bad = 0; const t = (n: string, c: unknown) => { if (c) ok++; else { bad++; console.log("FAIL", n); } };
 const s = seed(), u1 = s.users[0];
@@ -7,6 +8,7 @@ const s = seed(), u1 = s.users[0];
 const r = realHour({ gross: 100, miles: 40, hours: 4, vehicle: "car", reserve: 0 });
 t("car sum", r.cost === 12.8 && Math.abs(r.tax - (100 - 30.4) * 0.9235 * 0.153) < 0.01 && Math.abs(r.kept - (100 - r.cost - r.tax)) < 0.01);
 t("tax never negative", realHour({ gross: 10, miles: 100, hours: 1, vehicle: "car" }).tax === 0);
+t("fair pay agrees", (() => { const f = fairPay(10, 1, "car", 0.05, 20); return Math.abs(realHour({ gross: f, miles: 10, hours: 1, vehicle: "car" }).perHour - 20) < 0.05; })());
 // reading
 const a = readText("I have a car and 30 hours, evenings, no late nights, $600 in Queens"); t("read en", a.hours === 30 && a.target === 600 && a.vehicle === "car" && a.blocks.join() === "evening" && a.avoid.join() === "night" && a.city === "Queens, New York");
 const b = readText("আমার ই-বাইক আছে। সপ্তাহে ২০ ঘণ্টা কাজ করতে পারি, সন্ধ্যায়। রাতে কাজ করতে চাই না। ৪০০ ডলার দরকার।"); t("read bn", b.hours === 20 && b.target === 400 && b.vehicle === "ebike" && b.blocks.join() === "evening" && b.avoid.join() === "night");

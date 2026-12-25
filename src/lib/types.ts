@@ -44,5 +44,5 @@ export interface StepGoal { userId: string; pathId: string; at: string }
 export interface AuditEvent { id: string; at: string; who: string; role: Role | "system"; what: string; target: string; why: string; before: string; after: string }
 export interface Db {
   v: number; lang: Lang; userId: string; aiOn: boolean; users: UserProfile[]; requests: PlanRequest[]; approvals: Approval[]; notices: Notice[]; prefs: Record<string, Preferences>;
-  earnings: Earning[]; expenses: Expense[]; drafts: Draft[]; goals: StepGoal[]; audit: AuditEvent[]; draftText: string;
+  earnings: Earning[]; expenses: Expense[]; drafts: Draft[]; goals: StepGoal[]; audit: AuditEvent[]; draftText: string; bills?: Record<string, { rent: number; home: number; other: number }>;
 }

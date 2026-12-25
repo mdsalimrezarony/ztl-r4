@@ -7,6 +7,7 @@ import { draftWithModel } from "@/lib/agents";
 import { addMoney, dayStr, log, me, moveDraft, prefsOf, removeMoney, uid, workerMove } from "@/lib/logic";
 import { useStore } from "@/lib/store";
 import type { Block, Draft, DraftKind, Earning, Expense, PlanRequest, Role } from "@/lib/types";
+import { MonthHours, OfferCheck } from "./extras";
 import { Planner } from "./planner";
 import { Btn, Calc, Err, Field, LinkBtn, ShiftList, Source, Status, Tabs, Totem, Week, download, inputCls } from "./ui";
 
@@ -15,8 +16,8 @@ export function WorkerApp() {
   const wait = db.requests.filter((r) => r.userId === db.userId && r.status === "approved").length;
   return (
     <>
-      <Tabs base="/app" now={tab} tabs={[["plan", L("Plan", "পরিকল্পনা")], ["calendar", L("Calendar", "ক্যালেন্ডার"), wait], ["money", L("Money and tax", "টাকা ও কর")], ["step", L("Earn more", "আয় বাড়ান")], ["messages", L("Messages", "মেসেজ")], ["inbox", L("Notices", "খবর"), unread("worker")], ["memory", L("My choices", "আমার পছন্দ")]]} />
-      <div className="pt-5">{tab === "calendar" ? <Calendar /> : tab === "money" ? <Money /> : tab === "step" ? <StepUp /> : tab === "messages" ? <Messages /> : tab === "inbox" ? <Inbox role="worker" /> : tab === "memory" ? <Memory /> : <Planner />}</div>
+      <Tabs base="/app" now={tab} tabs={[["plan", L("Plan", "পরিকল্পনা")], ["calendar", L("Calendar", "ক্যালেন্ডার"), wait], ["offer", L("Check an offer", "অফার যাচাই")], ["money", L("Money and tax", "টাকা ও কর")], ["step", L("Earn more", "আয় বাড়ান")], ["messages", L("Messages", "মেসেজ")], ["inbox", L("Notices", "খবর"), unread("worker")], ["memory", L("My choices", "আমার পছন্দ")]]} />
+      <div className="pt-5">{tab === "calendar" ? <Calendar /> : tab === "offer" ? <OfferCheck key={db.userId} /> : tab === "money" ? <Money /> : tab === "step" ? <StepUp /> : tab === "messages" ? <Messages /> : tab === "inbox" ? <Inbox role="worker" /> : tab === "memory" ? <Memory /> : <Planner />}</div>
     </>
   );
 }
@@ -72,7 +73,7 @@ export function AppBars({ es, vehicle }: { es: Earning[]; vehicle: keyof typeof 
   if (!rows.length) return <p className="text-mute">{L("Log your first shift to see this chart.", "এই চার্ট দেখতে প্রথম শিফট লিখুন।")}</p>;
   return (
     <figure><div className="mb-2 flex flex-wrap gap-x-4 text-base">{[["bg-keep", L("You keep", "হাতে থাকে")], ["bg-road", L("Tax", "কর")], ["bg-brake", L("Car or bike", "গাড়ি বা বাইক")]].map(([c, t]) => <span key={t} className="flex items-center gap-1.5"><i className={`h-3 w-3 ${c}`} />{t}</span>)}</div>
-      {rows.map(({ p, r, h }) => <div key={p} className="mb-3"><div className="flex justify-between"><b>{p}</b><span className="num"><b className="text-keep">{money(r.perHour, 2)}</b> {L("kept of", "থাকে, অ্যাপ দেখায়")} {money(r.appPerHour, 2)}, {h} {L("hours", "ঘণ্টা")}</span></div><div className="flex h-6 gap-0.5" role="img" aria-label={`${p}: ${money(r.perHour, 2)}`}><div className="bg-keep" style={{ width: `${(Math.max(0, r.perHour) / max) * 100}%` }} /><div className="bg-road" style={{ width: `${(r.taxPerHour / max) * 100}%` }} /><div className="bg-brake" style={{ width: `${(r.costPerHour / max) * 100}%` }} /></div></div>)}
+      {rows.map(({ p, r, h }) => <div key={p} className="mb-3"><div className="flex flex-wrap justify-between gap-x-3"><b>{p}</b><span className="num"><b className="text-keep">{money(r.perHour, 2)}</b> {L("kept of", "থাকে, অ্যাপ দেখায়")} {money(r.appPerHour, 2)}, {h} {L("hours", "ঘণ্টা")}</span></div><div className="flex h-6 gap-0.5" role="img" aria-label={`${p}: ${money(r.perHour, 2)}`}><div className="bg-keep" style={{ width: `${(Math.max(0, r.perHour) / max) * 100}%` }} /><div className="bg-road" style={{ width: `${(r.taxPerHour / max) * 100}%` }} /><div className="bg-brake" style={{ width: `${(r.costPerHour / max) * 100}%` }} /></div></div>)}
       <figcaption className="text-base text-mute">{L("Dollars per hour, from your own records, best first.", "প্রতি ঘণ্টায় ডলার, আপনার নিজের তথ্য থেকে, সেরা আগে।")}</figcaption></figure>
   );
 }
@@ -96,7 +97,7 @@ function Money() {
             <div><label className="sr-only" htmlFor="ld">{L("Date", "তারিখ")}</label><input id="ld" type="date" value={date} max={dayStr(new Date())} onChange={(e) => setDate(e.target.value)} className={inputCls} /></div>
             <Btn type="submit">{L("Save", "সংরক্ষণ")}</Btn></form>
           <Err id="log-e">{err}</Err>
-          <div className="mt-2 flex flex-wrap gap-2">{["DoorDash 4 hours $92 38 miles tips $20", "Gas $40"].map((x) => <button key={x} type="button" onClick={() => setText(x)} className="min-h-11 rounded-full border-2 border-line bg-white px-3 hover:border-asphalt">{x}</button>)}</div>
+          <div className="mt-2 flex flex-wrap gap-2">{[L("DoorDash 4 hours $92 38 miles tips $20", "DoorDash ৪ ঘণ্টা ৯২ ডলার ৩৮ মাইল"), L("Gas $40", "তেল ৪০ ডলার")].map((x) => <button key={x} type="button" onClick={() => setText(x)} className="min-h-11 rounded-full border-2 border-line bg-white px-3 hover:border-asphalt">{x}</button>)}</div>
           <h3 className="mb-2 mt-6 text-xl">{L("Which app really pays you best?", "কোন অ্যাপে আসলে বেশি থাকে?")}</h3><AppBars es={E} vehicle={u.vehicle} />
         </section>
         <div><Totem small title={L(`Your last ${days} days, per hour`, `গত ${days} দিন, প্রতি ঘণ্টায়`)} r={E.length ? r : realHour({ gross: 0, miles: 0, hours: 1, vehicle: u.vehicle })} />
@@ -111,6 +112,7 @@ function Money() {
           <div><p className="text-lg">{L(`Put ${money(r.tax)} aside from the last ${days} days. It is not spending money.`, `গত ${days} দিনের আয় থেকে ${money(r.tax)} আলাদা রাখুন। এটি খরচের টাকা নয়।`)}</p>
             <p className="mt-2">{L(`Your ${Math.round(sum("miles"))} miles take ${money(mileOff)} off the income you pay tax on.${extra ? ` Phone, parking and tolls: another ${money(extra)}, not yet counted in the jar.` : ""}`, `আপনার ${Math.round(sum("miles"))} মাইল করযোগ্য আয় থেকে ${money(mileOff)} কমায়।${extra ? ` ফোন, পার্কিং ও টোল আরও ${money(extra)}, জারে এখনো ধরা হয়নি।` : ""}`)}</p>
             <details className="mt-2"><summary className="min-h-11 py-2 font-bold text-route underline">{L("See the sum", "হিসাব দেখুন")}</summary><p>{L(`Income ${money(r.gross)} minus the mileage deduction, times 92.35%, times 15.3% self-employment tax (K02), plus ${Math.round(pf.reserve * 100)}% for income tax. The jar uses 76 cents a mile, the July to December 2026 rate (K01). Your real income tax depends on your family and other income. Ask a tax preparer. IRS VITA sites help many people for free.`, `আয় ${money(r.gross)} থেকে মাইলের ছাড় বাদ, গুণ ৯২.৩৫%, গুণ ১৫.৩% স্বনিযুক্ত কর (K02), সাথে আয়করের জন্য ${Math.round(pf.reserve * 100)}%। জারে মাইলে ৭৬ সেন্ট ধরা, ২০২৬ জুলাই থেকে ডিসেম্বরের হার (K01)। আসল আয়কর পরিবার ও অন্য আয়ের ওপর নির্ভর করে। কর প্রস্তুতকারীকে জিজ্ঞাসা করুন।`)}</p></details></div></div></section>
+      <MonthHours key={db.userId} />
       <section><h2>{L("All records", "সব তথ্য")}</h2>
         <div className="noprint mt-3 flex flex-wrap gap-3"><div className="min-w-48 flex-1"><label className="sr-only" htmlFor="rq">{L("Search", "খুঁজুন")}</label><input id="rq" className={inputCls} value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("Search app, date or note", "অ্যাপ, তারিখ বা নোট খুঁজুন")} /></div><div><label className="sr-only" htmlFor="rk">{L("Show", "দেখান")}</label><select id="rk" className={inputCls} value={kind} onChange={(e) => setKind(e.target.value)}><option value="all">{L("Everything", "সব")}</option><option value="in">{L("Money in", "আয়")}</option><option value="out">{L("Money out", "খরচ")}</option>{PLATFORMS.map((p) => <option key={p}>{p}</option>)}</select></div><LinkBtn v="line" href="/data#export">{L("Export or print", "এক্সপোর্ট বা প্রিন্ট")}</LinkBtn></div>
         {!rows.length ? <p className="mt-4 text-mute">{L("Nothing found. Clear the search, or write your first line above.", "কিছু পাওয়া যায়নি। খোঁজা মুছুন, অথবা ওপরে প্রথম লাইন লিখুন।")}</p> :
