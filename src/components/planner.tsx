@@ -46,7 +46,7 @@ export function OwnSituation({ done }: { done: () => void }) {
 
 export function Planner() {
   const { db, ready, L, T, run, set } = useStore();
-  const q = useSearchParams(), user = me(db), prefs = prefsOf(db);
+  const q = useSearchParams(), user = me(db), prefs = prefsOf(db), mineLog = db.earnings.filter((e) => e.userId === user.id);
   const [err, setErr] = useState(""), [busy, setBusy] = useState(0), [steps, setSteps] = useState<AgentStep[]>([]), [rec, setRec] = useState<Recommendation | null>(null), [ranFor, setRanFor] = useState("");
   const [chosen, setChosen] = useState(""), [sent, setSent] = useState<string | null>(null), [own, setOwn] = useState(false), [listening, setListening] = useState(false), [askedText, setAskedText] = useState("");
   const [mine, setMine] = useState(true), [sim, setSim] = useState<{ hours: number; target: number; vehicle: Vehicle; cents: number } | null>(null), [base, setBase] = useState("");
@@ -66,7 +66,7 @@ export function Planner() {
     if (text.length > MAX_TEXT) { setErr(L(`Your text is ${text.length - MAX_TEXT} letters too long. Please shorten it. Nothing was lost.`, `লেখা ${text.length - MAX_TEXT} অক্ষর বেশি। একটু ছোট করুন। কিছু হারায়নি।`)); box.current?.focus(); return; }
     setErr(""); setRec(null); setSent(null); setSteps([]); setBusy(1);
     setTimeout(() => out.current?.scrollIntoView({ block: "start" }), 50);
-    const r = await runAgents(text, user, prefs, db.aiOn, (s, n) => { setSteps(s); setBusy(n + 1); });
+    const r = await runAgents(text, user, prefs, db.aiOn, mineLog, (s, n) => { setSteps(s); setBusy(n + 1); });
     const n = resolve(r.intake, user); setMine(sameSituation(r.intake, user));
     setSim({ hours: n.hours, target: n.target ?? 0, vehicle: n.vehicle, cents: Math.round(VEHICLES[n.vehicle].perMile * 100) }); setBase(r.options[0]?.id ?? ""); setAskedText(text); setRanFor(user.id);
     setRec(r); setChosen(r.options[0]?.id ?? ""); setBusy(0);
@@ -76,15 +76,15 @@ export function Planner() {
   const change = (p: Partial<NonNullable<typeof sim>>) => {
     if (!rec || !sim) return; const s = { ...sim, ...p }; if (p.vehicle) s.cents = Math.round(VEHICLES[p.vehicle].perMile * 100); setSim(s);
     const needs = { ...resolve(rec.intake, user), hours: s.hours, target: s.target || null, vehicle: s.vehicle };
-    const options = plan({ intake: rec.intake, needs, prefs: mine ? prefs : null, perMile: s.cents / 100 });
-    const pre = rec.flags.filter((f) => ["private", "inject"].includes(f.code));
+    const options = plan({ intake: rec.intake, needs, prefs: mine ? prefs : null, log: mineLog, perMile: s.cents / 100 });
+    const pre = rec.flags.filter((f) => ["private", "inject", "learned"].includes(f.code));
     setRec({ ...rec, options, explain: undefined, flags: [...pre, ...postCheck({ ...rec.intake, conflicts: [] }, needs, options)] });
     if (!options.some((o) => o.id === chosen)) setChosen(options[0]?.id ?? "");
   };
   const noTlc = () => {
     if (!rec || !sim) return;
     const intake = { ...rec.intake, notPlatforms: [...new Set([...rec.intake.notPlatforms, "Uber" as const, "Lyft" as const])], platforms: rec.intake.platforms.filter((p) => p !== "Uber" && p !== "Lyft") };
-    const needs = { ...resolve(intake, user), hours: sim.hours, target: sim.target || null, vehicle: sim.vehicle }, options = plan({ intake, needs, prefs: mine ? prefs : null, perMile: sim.cents / 100 });
+    const needs = { ...resolve(intake, user), hours: sim.hours, target: sim.target || null, vehicle: sim.vehicle }, options = plan({ intake, needs, prefs: mine ? prefs : null, log: mineLog, perMile: sim.cents / 100 });
     if (!options.length) { setErr(L("No plan fits without Uber and Lyft. Add another time of day and try again.", "Uber ও Lyft ছাড়া কোনো পরিকল্পনা মেলেনি। আরেকটি সময় যোগ করে আবার চেষ্টা করুন।")); return; }
     setErr(""); setRec({ ...rec, intake, options, explain: undefined, flags: [...rec.flags.filter((f) => !["tlc", "short"].includes(f.code)), ...postCheck({ ...intake, conflicts: [] }, needs, options).filter((f) => f.code === "short")] }); setChosen(options[0].id); setBase(options[0].id);
   };
@@ -123,7 +123,7 @@ export function Planner() {
           <p>{db.aiOn ? L("Your text goes to Google's Gemini AI. Google may use it to improve its products. Do not write your real name, ID or address.", "আপনার লেখা Google-এর Gemini AI-তে যায়। Google এটি পণ্য উন্নয়নে ব্যবহার করতে পারে। আসল নাম, আইডি বা ঠিকানা লিখবেন না।") : L("Backup rules only. Your text stays in this browser.", "শুধু ব্যাকআপ নিয়ম। লেখা এই ব্রাউজারেই থাকে।")}</p>
           <label className="flex min-h-11 items-center gap-3 font-bold"><input type="checkbox" className="h-6 w-6 accent-[#17212b]" checked={!db.aiOn} onChange={(e) => { const off = e.target.checked; run((d) => ({ db: log({ ...d, aiOn: !off }, user.name, "worker", off ? "Turned live AI off" : "Turned live AI on", "settings", "Worker's own choice", off ? "on" : "off", off ? "off" : "on") })); }} />{L("Use backup rules only", "শুধু ব্যাকআপ নিয়ম ব্যবহার করুন")}</label>
           <p><b>{L("Planning for", "যার জন্য")}: {user.name}</b><br />{T(VEHICLES[user.vehicle])}, {user.hours} {L("hours", "ঘণ্টা")}, {money(user.target)}</p>
-          {user.own ? <button type="button" className="min-h-11 font-bold text-route underline" onClick={() => { set((d) => ({ ...d, userId: d.users.find((u) => u.id === "u1") ? "u1" : d.userId })); setRec(null); }}>{L("Back to the demo worker", "ডেমো কর্মীতে ফিরুন")}</button> : null}
+          {user.own ? <button type="button" className="block min-h-11 font-bold text-route underline" onClick={() => { set((d) => ({ ...d, userId: d.users.find((u) => u.id === "u1") ? "u1" : d.userId })); setRec(null); }}>{L("Back to the demo worker", "ডেমো কর্মীতে ফিরুন")}</button> : null}
           {!own && <button type="button" className="min-h-11 text-left font-bold text-route underline" onClick={() => setOwn(true)}>{L("Use my own situation", "আমার নিজের অবস্থা দিন")}</button>}
         </aside>
       </div>

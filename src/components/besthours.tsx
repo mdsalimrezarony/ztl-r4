@@ -9,7 +9,7 @@ import { LinkBtn, inputCls } from "./ui";
 const SHADE = ["bg-[#e8f1ec] text-asphalt", "bg-[#bfe0cd] text-asphalt", "bg-[#86c5a3] text-asphalt", "bg-[#1f7d53] text-white", "bg-[#07482d] text-white"];
 export function BestHours() {
   const { db, L, T } = useStore(), u = me(db); const [v, setV] = useState<Vehicle>(u.vehicle), [sel, setSel] = useState<string | null>(null);
-  const { cells, learned } = bestHours(v, db.earnings.filter((e) => e.userId === db.userId), u.vehicle, prefsOf(db).reserve);
+  const { cells, learned } = bestHours(v, prefsOf(db).on ? db.earnings.filter((e) => e.userId === db.userId) : [], u.vehicle, prefsOf(db).reserve);
   const vals = cells.map((c) => c.kept), lo = Math.min(...vals), hi = Math.max(...vals), shade = (x: number) => SHADE[Math.min(4, Math.floor(((x - lo) / Math.max(0.01, hi - lo)) * 5))];
   const top = [...cells].sort((a, b) => b.kept - a.kept), pick = cells.find((c) => c.day + c.block === sel) ?? top[0];
   const avg = (Object.keys(BLOCKS) as Block[]).map((b) => { const x = cells.filter((c) => c.block === b); return { b, a: x.length ? x.reduce((q, c) => q + c.kept, 0) / x.length : 0 }; }).sort((a, b) => b.a - a.a).slice(0, 2).map((x) => x.b);

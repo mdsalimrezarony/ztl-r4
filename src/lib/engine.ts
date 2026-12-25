@@ -144,12 +144,14 @@ export function total(shifts: Shift[]) {
   const hours = s("hours"), kept = s("kept");
   return { hours, gross: s("gross"), cost: s("cost"), tax: s("tax"), kept, miles: s("miles"), realHour: hours ? r2(kept / hours) : 0 };
 }
-export interface PlanInput { intake: Intake; needs: Needs; prefs: Preferences | null; perMile?: number }
-export function plan({ intake: i, needs, prefs, perMile }: PlanInput): PlanOption[] {
+export interface PlanInput { intake: Intake; needs: Needs; prefs: Preferences | null; perMile?: number; log?: Earning[] }
+export function plan({ intake: i, needs, prefs, perMile, log = [] }: PlanInput): PlanOption[] {
   const mem = prefs?.on ? prefs : null, reserve = prefs?.reserve ?? 0.05;
   const all = [0, 1, 2, 3, 4, 5, 6], fits = (d: number, b: Block) => !i.daysOff.includes(d) && !i.avoid.includes(b) && (i.union ? i.days.includes(d) || i.blocks.includes(b) : (!i.days.length || i.days.includes(d)) && (!i.blocks.length || i.blocks.includes(b)));
+  const own = learn(needs.vehicle, mem ? log.filter((e) => e.hours > 0) : []);
   const cands: Cand[] = [];
-  for (const slot of SLOTS) {
+  for (const base of SLOTS) {
+    const slot = own[base.platform] === 1 ? base : { ...base, gross: r2(base.gross * own[base.platform]) };
     if (!slot.vehicles.includes(needs.vehicle) || i.notPlatforms.includes(slot.platform) || (i.only && !i.platforms.includes(slot.platform))) continue;
     for (const day of slot.days) if (all.includes(day) && fits(day, slot.block) && !i.free.some((f) => f.day === day && f.block === slot.block)) {
       const perHour = realHour({ gross: slot.gross, miles: slot.mph, hours: 1, vehicle: needs.vehicle, reserve, perMile }).perHour;
@@ -228,14 +230,15 @@ export function postCheck(i: Intake, needs: Needs, options: PlanOption[]): Flag[
 }
 
 /* ---------- Orchestrator (rules part). Pure, so tests can run it. ---------- */
-export function recommend(raw: string, profile: UserProfile | null, prefs: Preferences | null, given?: Intake): Recommendation {
+export function recommend(raw: string, profile: UserProfile | null, prefs: Preferences | null, given?: Intake, log?: Earning[]): Recommendation {
   const pre = preCheck(raw), intake = given ?? readText(raw), needs = resolve(intake, profile);
   const stop = pre.some((f) => f.level === "block");
   const mine = sameSituation(intake, profile) ? prefs : null;
-  const options = stop || !intake.understood ? [] : plan({ intake, needs, prefs: mine });
+  const options = stop || !intake.understood ? [] : plan({ intake, needs, prefs: mine, log: mine ? log : undefined });
   const flags = [...pre, ...(stop || !intake.understood ? [] : postCheck(intake, needs, options))];
   if (!stop && !intake.understood) flags.push({ level: "info", code: "unsure", text: bi("Not sure what you need. Tell us your hours, your vehicle or a money goal. Example: \"20 hours, evenings, e-bike, $350\".", "আপনার কী দরকার বুঝতে পারিনি। কত ঘণ্টা, কী বাহন বা কত টাকা চান লিখুন। যেমন: \"২০ ঘণ্টা, সন্ধ্যায়, ই-বাইক, ৩৫০ ডলার\"।") });
   else if (!stop && !options.length) flags.push({ level: "warn", code: "nomatch", text: bi("No hours match all your limits. Remove one limit, such as a day off or \"only\" one app, and try again.", "আপনার সব শর্তে কোনো সময় মেলেনি। একটি শর্ত বাদ দিন (যেমন ছুটির দিন বা \"শুধু\" একটি অ্যাপ), আবার চেষ্টা করুন।") });
+  if (mine?.on && log && options.length && Object.values(learn(needs.vehicle, log)).some((x) => x !== 1)) flags.push({ level: "info", code: "learned", text: bi(`Pay figures lean towards your own log (${log.length} shifts). Turn this off in "My choices".`, `আয়ের হিসাব আপনার নিজের ${log.length}টি শিফট দেখে ঠিক করা। "আমার পছন্দ" থেকে বন্ধ করতে পারেন।`) });
   const cites = uniq([...options.flatMap((o) => o.cites), ...flags.flatMap((f) => (f.cite ? [f.cite] : []))]);
   const got = 5 - intake.missing.length;
   const steps: AgentStep[] = [
@@ -295,16 +298,19 @@ export function findAlerts(es: Earning[], xs: Expense[], vehicle: Vehicle): Aler
 }
 
 /* ---------- Best-hours forecast: samples, adjusted by the worker's own log ---------- */
-export interface HourCell { day: number; block: Block; slotId: string; platform: Platform; zone: string; kept: number; app: number; sure: number; factor: number }
-export function bestHours(vehicle: Vehicle, log: Earning[], logVehicle: Vehicle, reserve = 0.05): { cells: HourCell[]; learned: number } {
-  const usable = vehicle === logVehicle ? log.filter((e) => e.hours > 0) : [];
-  const factor = Object.fromEntries(PLATFORMS.map((p) => {
+/** How far each app's sample pay moves towards the worker's own average. */
+export function learn(vehicle: Vehicle, usable: Earning[]): Record<Platform, number> {
+  return Object.fromEntries(PLATFORMS.map((p) => {
     const mine = usable.filter((e) => e.platform === p), slots = SLOTS.filter((s) => s.platform === p && s.vehicles.includes(vehicle));
     if (mine.length < 2 || !slots.length) return [p, 1];
     const own = mine.reduce((a, e) => a + e.gross, 0) / mine.reduce((a, e) => a + e.hours, 0), sample = slots.reduce((a, s) => a + s.gross, 0) / slots.length;
     const trust = mine.length / (mine.length + 5); // two shifts move it a little, twenty move it a lot
     return [p, r2(Math.min(1.3, Math.max(0.7, 1 + (own / sample - 1) * trust)))];
   })) as Record<Platform, number>;
+}
+export interface HourCell { day: number; block: Block; slotId: string; platform: Platform; zone: string; kept: number; app: number; sure: number; factor: number }
+export function bestHours(vehicle: Vehicle, log: Earning[], logVehicle: Vehicle, reserve = 0.05): { cells: HourCell[]; learned: number } {
+  const usable = vehicle === logVehicle ? log.filter((e) => e.hours > 0) : [], factor = learn(vehicle, usable);
   const cells: HourCell[] = [];
   for (let day = 0; day < 7; day++) for (const block of ALL_BLOCKS) {
     const best = SLOTS.filter((s) => s.block === block && s.days.includes(day) && s.vehicles.includes(vehicle)).map((s) => { const app = s.gross * factor[s.platform]; return { day, block, slotId: s.id, platform: s.platform, zone: s.zone, app: r2(app), kept: realHour({ gross: app, miles: s.mph, hours: 1, vehicle, reserve }).kept, sure: s.sure, factor: factor[s.platform] }; }).sort((a, b) => b.kept - a.kept)[0];

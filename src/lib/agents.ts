@@ -1,5 +1,5 @@
 import { bi, cleanModelIntake, isUnion, mask, preCheck, readText, recommend } from "./engine";
-import type { AgentStep, Bi, Lang, Preferences, Recommendation, UserProfile } from "./types";
+import type { AgentStep, Bi, Earning, Lang, Preferences, Recommendation, UserProfile } from "./types";
 
 async function ask(task: string, body: object): Promise<{ data?: Record<string, unknown>; reason?: string }> {
   try {
@@ -13,7 +13,7 @@ export const fallbackLine = (reason?: string): Bi => reason === "rate"
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Orchestrator: safety first, then Listener, Librarian, Planner, Safety Guard. The model only reads and words things. */
-export async function runAgents(raw: string, profile: UserProfile | null, prefs: Preferences | null, ai: boolean, onStep: (s: AgentStep[], busy: number) => void): Promise<Recommendation> {
+export async function runAgents(raw: string, profile: UserProfile | null, prefs: Preferences | null, ai: boolean, history: Earning[], onStep: (s: AgentStep[], busy: number) => void): Promise<Recommendation> {
   const t0 = performance.now(), pre = preCheck(raw), local = readText(raw);
   let given, fell: Bi | undefined, model = false;
   onStep([], 0);
@@ -23,7 +23,7 @@ export async function runAgents(raw: string, profile: UserProfile | null, prefs:
     const c = r.data ? cleanModelIntake(r.data) : null;
     if (c) { model = true; given = { ...c, union: isUnion(raw) && c.days.length > 0 && c.blocks.length > 0, free: c.free.length ? c.free : local.free, conflicts: [...new Map([...c.conflicts, ...local.conflicts].map((x) => [x.en, x])).values()] }; } else fell = fallbackLine(r.reason);
   }
-  const rec = recommend(raw, profile, prefs, given);
+  const rec = recommend(raw, profile, prefs, given, history);
   rec.source = model ? "model" : "rules"; rec.fellBack = fell;
   rec.steps[0].ms = Math.round(performance.now() - t0);
   for (let i = 0; i < rec.steps.length; i++) { onStep(rec.steps.slice(0, i + 1), i + 1); await wait(180); }
