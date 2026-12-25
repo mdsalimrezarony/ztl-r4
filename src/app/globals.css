@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+/* RealHour palette. Asphalt + road-line yellow come from the street; the price
+   totem is the one loud element, everything else stays quiet. */
+@theme inline {
+  --color-asphalt: #17212b;
+  --color-asphalt2: #243341;
+  --color-paper: #f3f6f7;
+  --color-line: #cfd8dd;
+  --color-mute: #4a5a67;
+  --color-road: #ffc629;
+  --color-keep: #0a6b43;
+  --color-keepbg: #dff3e8;
+  --color-brake: #b3261e;
+  --color-brakebg: #fde7e4;
+  --color-route: #1b56ad;
+  --color-routebg: #e3edfb;
+  --color-warnbg: #fff3cf;
+  --font-sans: var(--font-anek), "Noto Sans Bengali", system-ui, sans-serif;
+}
+
+html { scroll-padding-top: 5rem; }
+body {
+  background: #f3f6f7;
+  color: #17212b;
+  font-family: var(--font-anek), "Noto Sans Bengali", system-ui, sans-serif;
+  font-size: 1.0625rem;
+  line-height: 1.5;
+}
+h1, h2, h3 { line-height: 1.15; font-weight: 700; text-wrap: balance; }
+h1 { font-size: clamp(1.9rem, 5vw, 3rem); font-weight: 800; letter-spacing: -0.015em; }
+h2 { font-size: clamp(1.4rem, 3vw, 1.85rem); }
+h3 { font-size: 1.15rem; }
+p { text-wrap: pretty; }
+button, summary, select { cursor: pointer; }
+:focus-visible { outline: 3px solid #1b56ad; outline-offset: 2px; border-radius: 4px; }
+.on-dark :focus-visible, .on-dark:focus-visible { outline-color: #ffc629; }
+
+/* totem digits: condensed heavy numerals like a station price sign */
+.digits { font-stretch: 75%; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: 0.01em; }
+.num { font-variant-numeric: tabular-nums; }
+/* road-line dashes, used for progress and dividers only */
+.roadline { height: 4px; background: repeating-linear-gradient(90deg, #ffc629 0 22px, transparent 22px 38px); }
+.noscroll::-webkit-scrollbar { display: none; }
+.noscroll { scrollbar-width: none; }
+
+@keyframes flip { from { transform: rotateX(80deg); opacity: 0; } to { transform: none; opacity: 1; } }
+.flip { animation: flip 0.35s ease-out; transform-origin: top; display: inline-block; }
+@keyframes rise { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
+.rise { animation: rise 0.25s ease-out; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+@media print {
+  header, footer, .noprint { display: none !important; }
+  body { background: #fff; font-size: 12pt; }
+}
