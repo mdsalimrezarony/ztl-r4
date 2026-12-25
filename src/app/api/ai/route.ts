@@ -45,21 +45,33 @@ export async function POST(req: Request) {
   if (!key) return fail("nokey", 503);
   const safe = text.replace(/<\/?user>/gi, " ");
   const prompt = task === "read" ? `<user>${safe}</user>` : `Write in ${b.lang === "bn" ? "simple Bangla (Bengali script)" : "simple English"}.\nFacts: ${facts.replace(/<\/?user>/gi, " ")}\n<user>${safe}</user>`;
-  let reason = "upstream";
-  for (const model of MODELS) {
-    const left = TIMEOUT - (Date.now() - t);
-    if (left < 1200) { reason = "timeout"; break; }
+  // The second model starts after 2 seconds, or at once if the first fails. The first valid answer wins.
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), TIMEOUT - 200);
+  const reasons: string[] = [];
+  const call = async (model: string) => {
+    const t1 = Date.now();
     try {
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-        method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, signal: AbortSignal.timeout(model === MODELS[0] ? Math.min(left, 5000) : left),
+        method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, signal: stop.signal,
         body: JSON.stringify({ systemInstruction: { parts: [{ text: RULES[task] }] }, contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", responseSchema: task === "read" ? READ : TEXT, maxOutputTokens: 1500, thinkingConfig: { thinkingLevel: "minimal" } } }),
       });
-      if (!r.ok) { reason = "upstream-" + r.status; continue; }
+      if (!r.ok) throw new Error("upstream-" + r.status);
       const j = await r.json();
       const out = JSON.parse((j.candidates?.[0]?.content?.parts ?? []).filter((p: { thought?: boolean }) => !p.thought).map((p: { text?: string }) => p.text ?? "").join(""));
-      if (task === "read" ? Array.isArray(out.blocks) : typeof out.text === "string" && out.text.trim() && out.text.length < 2000) return NextResponse.json({ ok: true, model, data: out }, { headers: { "Cache-Control": "no-store" } });
-      reason = "schema";
-    } catch (e) { reason = e instanceof Error && e.name === "TimeoutError" ? "timeout" : "parse"; }
-  }
-  return fail(reason, 502);
+      if (!(task === "read" ? Array.isArray(out.blocks) : typeof out.text === "string" && out.text.trim() && out.text.length < 2000)) throw new Error("schema");
+      return { model, data: out };
+    } catch (e) {
+      const why = stop.signal.aborted ? "timeout" : e instanceof Error && /^(upstream|schema)/.test(e.message) ? e.message : "parse";
+      reasons.push(`${model}:${why}:${Date.now() - t1}ms`); throw e;
+    }
+  };
+  try {
+    const first = call(MODELS[0]);
+    const second = Promise.race([first.then(() => undefined, () => undefined), new Promise<void>((r) => setTimeout(r, 2000))]).then(() => { if (stop.signal.aborted) throw new Error("done"); return call(MODELS[1]); });
+    const win = await Promise.any([first, second]);
+    return NextResponse.json({ ok: true, ...win }, { headers: { "Cache-Control": "no-store" } });
+  } catch {
+    console.warn("ai route fell back", task, reasons.join(" ")); // model names, status and time only; never the text
+    return fail(reasons.some((x) => x.includes("429")) ? "rate" : reasons.some((x) => x.includes("upstream")) ? "upstream" : "timeout", 502);
+  } finally { clearTimeout(timer); stop.abort(); }
 }
