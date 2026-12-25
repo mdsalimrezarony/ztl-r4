@@ -260,7 +260,7 @@ function noCarFix(raw: string, i0: Intake): Intake {
   // "Saturday off from my job" means free to drive, whatever the model thought.
   const i = FREE_DAY.test(normal(raw)) && sure.days.length ? finish({ ...i0, days: sure.days, daysOff: sure.daysOff }) : i0;
   // The model may not invent a bike for someone who only said they have no car.
-  if (lacksCar(raw) && sure.vehicle === "foot") return finish({ ...i, vehicle: "foot" });
+  if (lacksCar(raw) && sure.vehicle !== "bike" && sure.vehicle !== "ebike" && !hasScooter(raw)) return finish({ ...i, vehicle: "foot" });
   if (hasScooter(raw) && (!i.vehicle || i.vehicle === "bike")) return finish({ ...i, vehicle: "ebike" });
   return lacksCar(raw) && (!i.vehicle || i.vehicle === "car" || i.vehicle === "hybrid") ? finish({ ...i, vehicle: "foot" }) : i;
 }
