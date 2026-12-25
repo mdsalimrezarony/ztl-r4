@@ -55,6 +55,7 @@ const ed = decide(one.db, one.id!, "approved", "", n.options[0].shifts.slice(1))
 const ac = workerMove(ap.db, one.id!, "accepted"); t("accept, old plan done", ac.db.requests[0].status === "accepted" && ac.db.requests.filter((x) => x.userId === "u1" && x.status === "accepted").length === 1);
 t("blocked cannot be approved", decide(s, "R-107", "approved", "x").error);
 t("draft needs approval", moveDraft(s, "d1", "sent").error && !moveDraft(moveDraft(s, "d1", "approved").db, "d1", "sent").error);
+const nt = { ...s, drafts: [{ ...s.drafts[0], id: "d9", kind: "coach" as const, status: "approved" as const }] }, ns = moveDraft(nt, "d9", "sent"); t("note reaches coach", ns.db.notices[0].role === "coach" && ns.db.notices.length === s.notices.length + 1);
 // money log
 t("log text", readEarning("DoorDash 4 hours $92 38 miles tips $20").e?.gross === 112); t("log bn", readEarning("উবার ৪ ঘণ্টা ৯০ ডলার ৪০ মাইল").e?.miles === 40); t("expense", readEarning("gas $40").x?.kind === "fuel"); t("log errors", readEarning("DoorDash $90").error && readEarning("hi").error);
 t("future date", addMoney(s, "gas $40", "2999-01-01").error);

@@ -82,7 +82,9 @@ export function moveDraft(db: Db, id: string, to: "approved" | "sent"): Result {
   if (to === "sent" && d.status !== "approved") return { db, error: bi("Approve the message before you send it.", "পাঠানোর আগে মেসেজ অনুমোদন করুন।") };
   if (d.status === "sent") return { db, error: bi("This message was already sent.", "এই মেসেজ আগেই পাঠানো হয়েছে।") };
   if (!d.body.trim()) return { db, error: bi("The message is empty. Write something first.", "মেসেজ খালি। আগে কিছু লিখুন।") };
-  return { db: log({ ...db, drafts: db.drafts.map((x) => (x.id === id ? { ...x, status: to } : x)) }, nameOf(db, db.userId), "worker", to === "sent" ? "Sent message (simulated)" : "Approved message", id, "Worker read it first", d.status, to) };
+  // A note to the coach is delivered inside this app. Other letters are only marked as sent.
+  const inside = to === "sent" && d.kind === "coach", next: Db = { ...db, drafts: db.drafts.map((x) => (x.id === id ? { ...x, status: to } : x)) };
+  return { db: log(inside ? tell(next, "coach", bi(`${nameOf(db, db.userId)} wrote: ${d.body.slice(0, 400)}`, `${nameOf(db, db.userId)} লিখেছেন: ${d.body.slice(0, 400)}`), "/admin?tab=people") : next, nameOf(db, db.userId), "worker", inside ? "Sent note to coach" : to === "sent" ? "Sent message (simulated)" : "Approved message", id, "Worker read it first", d.status, to) };
 }
 export const emptyDb = (): Db => ({ v: DB_VERSION, lang: "en", userId: "u-new", aiOn: true, draftText: "", users: [{ id: "u-new", name: "You", role: "worker", vehicle: "car", hours: 20, target: 400, note: bi("New profile", "নতুন প্রোফাইল"), own: true }], requests: [], approvals: [], notices: [], prefs: {}, earnings: [], expenses: [], drafts: [], goals: [], audit: [] });
 

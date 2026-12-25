@@ -1,7 +1,7 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { BLOCKS, DAYS, KNOWLEDGE, PLATFORMS, SLOTS, VEHICLES } from "@/lib/data";
+import { BLOCKS, DAYS, KNOWLEDGE, PATHS, PLATFORMS, SLOTS, VEHICLES } from "@/lib/data";
 import { money, realHour, total } from "@/lib/engine";
 import { STATUS, decide, toCsv } from "@/lib/logic";
 import { useStore } from "@/lib/store";
@@ -81,7 +81,7 @@ function Records() {
 }
 function People() {
   const { db, L, T } = useStore();
-  return <div><p className="text-mute">{L("Made-up people. A real coach would see only workers who asked for help.", "কাল্পনিক মানুষ। আসল কোচ শুধু যারা সাহায্য চেয়েছেন তাদের দেখবেন।")}</p><ul className="mt-3 divide-y divide-line">{db.users.map((u) => { const es = db.earnings.filter((e) => e.userId === u.id), h = es.reduce((a, e) => a + e.hours, 0), r = h ? realHour({ gross: es.reduce((a, e) => a + e.gross, 0), miles: es.reduce((a, e) => a + e.miles, 0), hours: h, vehicle: u.vehicle }) : null; return <li key={u.id} className="grid gap-1 py-3 sm:grid-cols-[1fr_auto]"><span><b>{u.name}</b> <span className="text-mute">{u.role === "coach" ? L("Coach", "কোচ") : L("Worker", "কর্মী")}</span><br />{T(u.note)}</span>{u.role === "worker" && <span className="sm:text-right">{T(VEHICLES[u.vehicle])}, {u.hours} {L("hours", "ঘণ্টা")}, {L("goal", "লক্ষ্য")} {money(u.target)}<br /><b className="text-keep">{r ? `${money(r.perHour, 2)} ${L("kept an hour", "প্রতি ঘণ্টায় থাকে")}` : L("No earnings logged", "আয় লেখা হয়নি")}</b>, {db.requests.filter((x) => x.userId === u.id).length} {L("requests", "অনুরোধ")}</span>}</li>; })}</ul></div>;
+  return <div><p className="text-mute">{L("Made-up people. A real coach would see only workers who asked for help.", "কাল্পনিক মানুষ। আসল কোচ শুধু যারা সাহায্য চেয়েছেন তাদের দেখবেন।")}</p><ul className="mt-3 divide-y divide-line">{db.users.map((u) => { const es = db.earnings.filter((e) => e.userId === u.id), h = es.reduce((a, e) => a + e.hours, 0), r = h ? realHour({ gross: es.reduce((a, e) => a + e.gross, 0), miles: es.reduce((a, e) => a + e.miles, 0), hours: h, vehicle: u.vehicle }) : null; return <li key={u.id} className="grid gap-1 py-3 sm:grid-cols-[1fr_auto]"><span><b>{u.name}</b> <span className="text-mute">{u.role === "coach" ? L("Coach", "কোচ") : L("Worker", "কর্মী")}</span><br />{T(u.note)}{db.goals.filter((x) => x.userId === u.id).map((x) => <b key={x.pathId} className="block text-route">{L("Wants to become:", "হতে চান:")} {T(PATHS.find((p) => p.id === x.pathId)!.name)}</b>)}{db.drafts.filter((d) => d.userId === u.id && d.kind === "coach" && d.status === "sent").map((d) => <span key={d.id} className="mt-1 block whitespace-pre-line border-l-4 border-road pl-3">{d.body}</span>)}</span>{u.role === "worker" && <span className="sm:text-right">{T(VEHICLES[u.vehicle])}, {u.hours} {L("hours", "ঘণ্টা")}, {L("goal", "লক্ষ্য")} {money(u.target)}<br /><b className="text-keep">{r ? `${money(r.perHour, 2)} ${L("kept an hour", "প্রতি ঘণ্টায় থাকে")}` : L("No earnings logged", "আয় লেখা হয়নি")}</b>, {db.requests.filter((x) => x.userId === u.id).length} {L("requests", "অনুরোধ")}</span>}</li>; })}</ul></div>;
 }
 function Rules() {
   const { db, L } = useStore();
